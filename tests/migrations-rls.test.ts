@@ -20,8 +20,20 @@ type Migration = { name: string; sql: string };
 
 // 테이블 이름: 따옴표 이름 또는 따옴표 없는 이름. public 스키마 접두사는 있어도 되고 없어도 된다.
 const TABLE_NAME = String.raw`(?:"?public"?\s*\.\s*)?("[^"]+"|[A-Za-z_][A-Za-z0-9_$]*)`;
+// 같은 모양이지만 이름을 따로 잡지 않는다(DROP TABLE 의 이름 목록 전체를 한 번에 잡을 때 쓴다).
+const TABLE_NAME_NO_CAPTURE = String.raw`(?:"?public"?\s*\.\s*)?(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_$]*)`;
 const CREATE_TABLE = new RegExp(
   String.raw`\bCREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?${TABLE_NAME}`,
+  "gi",
+);
+// DROP TABLE [IF EXISTS] a, b [CASCADE]: 1번 묶음이 이름 목록이다.
+const DROP_TABLE = new RegExp(
+  String.raw`\bDROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?(${TABLE_NAME_NO_CAPTURE}(?:\s*,\s*${TABLE_NAME_NO_CAPTURE})*)`,
+  "gi",
+);
+// ALTER TABLE 로 시작할 때만 잡는다. RENAME COLUMN, ALTER INDEX ... RENAME TO 는 잡지 않는다.
+const RENAME_TABLE = new RegExp(
+  String.raw`\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?${TABLE_NAME}\s+RENAME\s+TO\s+${TABLE_NAME}`,
   "gi",
 );
 // DO 블록의 EXECUTE '...' 문자열 안에 있어도 잡힌다(_prisma_migrations 를 켜는 마이그레이션 형식).
@@ -44,19 +56,60 @@ function normalizeTableName(raw: string): string {
   return raw.startsWith('"') ? raw.slice(1, -1) : raw.toLowerCase();
 }
 
-// migrations 는 적용 순서(폴더 이름 순서)여야 한다. 테이블마다 마지막에 나온 ENABLE / DISABLE 을 본다.
+function tableNamesIn(list: string): string[] {
+  return [...list.matchAll(new RegExp(TABLE_NAME, "g"))].map((match) => normalizeTableName(match[1]));
+}
+
+// migrations 는 적용 순서(폴더 이름 순서)여야 한다. 한 파일 안에서는 문장이 나온 순서대로
+// DB 가 하는 일을 따라 한다: 지운 테이블은 RLS 상태와 함께 빠지고(같은 이름으로 다시 만들면
+// 켜는 문장이 다시 필요하다), 이름을 바꾸면 RLS 상태도 새 이름으로 옮겨 간다. 마지막 상태로 판정한다.
+// CREATE TABLE 은 RLS 상태를 건드리지 않는다. 같은 이름을 다시 만들려면 DROP 이 먼저 있어야 하고,
+// IF NOT EXISTS 로 이미 있는 테이블을 만나면 DB 는 아무것도 하지 않기 때문이다.
 function analyzeRls(migrations: Migration[], exempt: Record<string, string>) {
   const createdTables = new Set<string>();
   const rlsEnabled = new Map<string, boolean>();
 
   for (const migration of migrations) {
     const sql = stripComments(migration.sql);
+    const steps: { index: number; apply: () => void }[] = [];
+
     for (const match of sql.matchAll(CREATE_TABLE)) {
-      createdTables.add(normalizeTableName(match[1]));
+      const table = normalizeTableName(match[1]);
+      steps.push({ index: match.index, apply: () => createdTables.add(table) });
+    }
+    for (const match of sql.matchAll(DROP_TABLE)) {
+      const tables = tableNamesIn(match[1]);
+      steps.push({
+        index: match.index,
+        apply: () => {
+          for (const table of tables) {
+            createdTables.delete(table);
+            rlsEnabled.delete(table);
+          }
+        },
+      });
+    }
+    for (const match of sql.matchAll(RENAME_TABLE)) {
+      const from = normalizeTableName(match[1]);
+      const to = normalizeTableName(match[2]);
+      steps.push({
+        index: match.index,
+        apply: () => {
+          if (createdTables.delete(from)) createdTables.add(to);
+          if (rlsEnabled.has(from)) {
+            rlsEnabled.set(to, rlsEnabled.get(from) === true);
+            rlsEnabled.delete(from);
+          }
+        },
+      });
     }
     for (const match of sql.matchAll(RLS_SWITCH)) {
-      rlsEnabled.set(normalizeTableName(match[1]), match[2].toUpperCase() === "ENABLE");
+      const table = normalizeTableName(match[1]);
+      const enabled = match[2].toUpperCase() === "ENABLE";
+      steps.push({ index: match.index, apply: () => rlsEnabled.set(table, enabled) });
     }
+
+    steps.sort((left, right) => left.index - right.index).forEach((step) => step.apply());
   }
 
   return {
@@ -177,6 +230,65 @@ ALTER TABLE "t" ENABLE ROW LEVEL SECURITY;`,
       tablesWithoutRls(
         `CREATE TABLE "t" ("id" TEXT);
 DO $$ BEGIN EXECUTE 'ALTER TABLE "t" ENABLE ROW LEVEL SECURITY'; END $$;`,
+      ),
+    ).toEqual([]);
+  });
+
+  it("지운 뒤 같은 이름으로 다시 만들면 RLS 가 꺼진 새 테이블로 본다", () => {
+    expect(
+      tablesWithoutRls(
+        `CREATE TABLE "t" ("id" TEXT);
+ALTER TABLE "t" ENABLE ROW LEVEL SECURITY;`,
+        `DROP TABLE "t";
+CREATE TABLE "t" ("id" TEXT);`,
+      ),
+    ).toEqual(["t"]);
+  });
+
+  it("이름을 바꾼 뒤 새 이름으로 끄면 꺼진 것으로 본다", () => {
+    expect(
+      tablesWithoutRls(
+        `CREATE TABLE "a" ("id" TEXT);
+ALTER TABLE "a" ENABLE ROW LEVEL SECURITY;`,
+        `ALTER TABLE "a" RENAME TO "b";
+ALTER TABLE "b" DISABLE ROW LEVEL SECURITY;`,
+      ),
+    ).toEqual(["b"]);
+  });
+
+  it("한 파일 안에서도 문장 순서대로 본다", () => {
+    expect(
+      tablesWithoutRls(
+        `CREATE TABLE "t" ("id" TEXT);
+ALTER TABLE "t" ENABLE ROW LEVEL SECURITY;
+DROP TABLE "t";
+CREATE TABLE "t" ("id" TEXT);`,
+      ),
+    ).toEqual(["t"]);
+  });
+
+  it("지운 테이블은 RLS 를 요구하지 않는다", () => {
+    expect(
+      tablesWithoutRls(`CREATE TABLE "t" ("id" TEXT);`, `DROP TABLE IF EXISTS "t";`),
+    ).toEqual([]);
+  });
+
+  it("이름을 바꿔도 켜 둔 RLS 는 유지된다", () => {
+    expect(
+      tablesWithoutRls(
+        `CREATE TABLE "a" ("id" TEXT);
+ALTER TABLE "a" ENABLE ROW LEVEL SECURITY;`,
+        `ALTER TABLE "a" RENAME TO "b";`,
+      ),
+    ).toEqual([]);
+  });
+
+  it("한 문장으로 여러 테이블을 지워도 모두 뺀다", () => {
+    expect(
+      tablesWithoutRls(
+        `CREATE TABLE "a" ("id" TEXT);
+CREATE TABLE b ("id" TEXT);`,
+        `DROP TABLE IF EXISTS "a", public.b CASCADE;`,
       ),
     ).toEqual([]);
   });
