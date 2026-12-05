@@ -64,6 +64,8 @@ export default defineConfig({
       // dedup 통과·검증. checkRateLimit·repository 모킹으로 DB/네트워크 없이 검증.
       "src/app/api/voc/route.test.ts",
       "src/app/api/voc/[id]/verify/route.test.ts",
+      // 모든 CREATE TABLE 에 RLS 를 켜는 문장이 있는지 마이그레이션 파일만 읽어 검사한다(DB 무관).
+      "tests/migrations-rls.test.ts",
       // 테스트 실행 중 외부 서비스 값이 지워지는지(tests/setup-env.ts) — 이 설정도 setup-env 를 거치므로 함께 검사한다.
       "tests/external-env-guard.test.ts",
     ],

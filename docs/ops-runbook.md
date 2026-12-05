@@ -125,13 +125,17 @@ App Check는 **점진 도입** 설계다. 키가 있으면 클라이언트가 �
 - **FORCE ROW LEVEL SECURITY는 쓰지 않는다.** Prisma는 table owner(Supabase pooler `postgres` role,
   BYPASSRLS)로 접근하므로 RLS의 영향을 받지 않는다. FORCE를 켜면 Prisma 트래픽 전체가 막힌다.
 - 근거 마이그레이션: `20260526124231_enable_rls_deny_default`,
-  `20260526132907_enable_rls_prisma_migrations`, `20260526163837_add_rate_limit_bucket`.
+  `20260526132907_enable_rls_prisma_migrations`, `20260526163837_add_rate_limit_bucket`,
+  `20261205120000_enable_rls_missing_tables`(빠져 있던 `admin_access_logs`, `inquiries`,
+  `notice_views`, `voc_posts` 를 켬. 운영에서 꺼진 것을 2026-12-05 에 확인).
 
-### RLS가 켜져 있어야 하는 테이블 (총 14개)
+### RLS가 켜져 있어야 하는 테이블
 
-`gyms`, `gym_sports`, `favorites`, `user_profiles`, `reservations`, `reservation_locks`,
-`reservation_slots`, `withdrawal_reasons`, `oauth_attempts`, `auth_handover_tickets`,
-`_prisma_migrations`, `rate_limit_buckets`, `audit_logs`, `user_notes`.
+public 스키마의 모든 테이블(2026-12-05 기준 20개). 목록은 손으로 적지 않는다.
+`tests/migrations-rls.test.ts` 가 마이그레이션의 모든 `CREATE TABLE` 에 RLS 를 켜는 문장이
+있는지 검사한다(CI 와 `npm run test:unit`). FORCE 와 `CREATE POLICY` 가 없는지도 같은 파일이 본다.
+`_prisma_migrations` 는 Prisma 가 만들어 검사 대상이 아니며 `20260526132907_enable_rls_prisma_migrations`
+가 켠다. 운영 DB 의 실제 상태는 아래 점검 SQL (2) 로 본다.
 
 ### 점검 SQL (Supabase → SQL Editor에서 실행)
 
@@ -172,6 +176,7 @@ ORDER BY tablename, policyname;
 - 정기적으로 Supabase Dashboard → **Advisors**의 "RLS Disabled in Public" 경고가 없는지 확인.
 - **새 테이블 추가 시 마이그레이션에 `ALTER TABLE ... ENABLE ROW LEVEL SECURITY`를 함께 넣는다**
   (기존 테이블과 동일 패턴). 그래야 (2)가 계속 0행으로 유지된다.
+  빠뜨리면 `tests/migrations-rls.test.ts` 가 실패한다.
 
 ---
 
