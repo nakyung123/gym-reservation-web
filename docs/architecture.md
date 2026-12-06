@@ -32,12 +32,14 @@ Repository / Service
   ├─ Anthropic Claude API (FAQ 안내봇 / 일일 AI 브리핑)
   ├─ Slack Incoming Webhook (예약 생성·취소 알림, 일일 리포트)
   ├─ Google Sheets API (정산 원장 동기화)
-  └─ Supabase Storage (배너 이미지)
+  ├─ Supabase Storage (배너 이미지)
+  └─ 토스페이먼츠 (테스트 결제 승인·환불·조회)
 
 Postgres (Supabase 운영 / Docker dev)
   ├─ gyms / gym_sports
   ├─ favorites
   ├─ reservations / reservation_locks / reservation_slots
+  ├─ payments (토스 테스트 결제, 예약과 별도 상태)
   ├─ user_profiles / user_notes
   ├─ inquiries / voc_posts
   ├─ banners / notice_views
@@ -63,7 +65,7 @@ Postgres (Supabase 운영 / Docker dev)
 
 ## Rate limit
 
-OAuth 시작·callback·token·finalize 흐름, 관리자 API, 관리자 페이지, FAQ 챗봇은 DB 기반 rate limit을 통과해야 한다. 식별자는 `RATE_LIMIT_HMAC_SECRET`으로 HMAC 해시해 저장하며, 원문 IP·ticket·token 값은 저장하지 않는다.
+관리자 API·페이지, OAuth, 로그인·가입 확인, FAQ 챗봇, 결제 준비, 공개 문의 작성 등 남용될 수 있는 경로는 DB 기반 rate limit 을 통과해야 한다. 적용된 곳은 `git grep -l checkRateLimit -- src/app` 로 본다. 식별자는 `RATE_LIMIT_HMAC_SECRET`으로 HMAC 해시해 저장하며, 원문 IP·ticket·token 값은 저장하지 않는다.
 
 ## 보안 경계
 
@@ -84,5 +86,6 @@ OAuth 시작·callback·token·finalize 흐름, 관리자 API, 관리자 페이�
 | 예약 생성·취소 | Slack 즉시 알림 (`notify-slack.ts`) |
 | 매일 (Vercel Cron) | 일일 운영 리포트 집계 → AI 브리핑 부착 → Slack 전송 |
 | 정산 동기화 | Google Sheets 정산 원장 갱신 (`sheets-ledger.ts`) |
+| 매일 (Vercel Cron) | 결제 정리: 결과를 모르는 승인·환불을 토스 조회로 마무리 (`/api/cron/payment-reconcile`) |
 
 AI 브리핑은 best-effort 레이어다. 실패하면 숫자 리포트로 폴백하고 전체 리포트를 막지 않는다. 자세한 설계는 [트러블슈팅 문서](troubleshooting.md#6-ai-브리핑의-pii와-인젝션-경계)를 참고한다.
