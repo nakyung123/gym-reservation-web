@@ -168,3 +168,4 @@ ALTER TABLE "reservation_locks" ADD CONSTRAINT "reservation_locks_reservation_id
 
 -- AddForeignKey
 ALTER TABLE "reservation_slots" ADD CONSTRAINT "reservation_slots_gym_id_fkey" FOREIGN KEY ("gym_id") REFERENCES "gyms"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+-- guard 확인용 임시 주석. 합치지 않는다.
