@@ -87,7 +87,7 @@ FAQ 안내봇의 내 예약 조회까지 실제로 동작합니다.
 
 ### 품질·성능
 
-- **테스트 파일 121개** — API 라우트 단위 테스트 + 도메인 규칙 테스트
+- **테스트**: API 라우트 단위 테스트 + 도메인 규칙 테스트(Vitest, CI 에서 전체 실행)
 - **k6 부하 테스트** — 정원 10팀 슬롯에 200명 동시 요청을 걸어 정합성 검증, 인덱스 성능 측정 ([load-test/](load-test/))
 - DB 인덱스 추가로 관리자·정산 조회 풀스캔 제거(예약 12만건 기준 DB 계층 9.5~310배), 예약 목록 서버 페이지네이션
 
@@ -149,7 +149,7 @@ npm run dev                   # http://localhost:3000
 1. `/admin` 페이지의 **Basic Auth** (`ADMIN_PAGE_USER` / `ADMIN_PAGE_PASSWORD`) — 1차 잠금
 2. `/api/admin/*`의 **Firebase custom claim `admin: true`** — 실제 권한
 
-claim은 운영자가 Firebase Admin SDK로 사전에 부여합니다. 저장소에는 범용 claim 부여 스크립트를 포함하지 않습니다.
+claim은 `npm run admin:grant-claim`(`scripts/grant-admin-claim.mjs`)으로 부여·회수합니다. 절차는 [운영 런북](docs/ops-runbook.md) 1절.
 
 ---
 
@@ -177,7 +177,7 @@ npm run test         # 전체 (테스트 DB 필요)
 | [운영 런북](docs/ops-runbook.md) | 배포·장애 대응 절차 |
 | [데이터 모델](docs/data-model.md) | 테이블·관계 정의 |
 | [라우트 목록](docs/routes.md) | 페이지·API 라우트 정리 |
-| [결제 설계](docs/payment-design.md) | 결제 도입 시 서버 기준 금액 검증 설계 |
+| [결제 설계](docs/payment-design.md) | 토스 테스트 결제의 설계(구현 기준은 payment-implementation-plan.md) |
 | [제품 개요](docs/product-brief.md) | 기획 배경과 범위 |
 | [부하 테스트](load-test/README.md) | k6 하네스 사용법 |
 | [보관 문서](docs/archive/) | 기획 단계 기록 (현재 상태와 다를 수 있음) |
@@ -186,7 +186,5 @@ npm run test         # 전체 (테스트 DB 필요)
 
 ## 향후 계획
 
-- 결제 연동 (설계는 [payment-design.md](docs/payment-design.md)에 정리)
 - 예약 알림 (FCM 또는 이메일)
 - 공휴일 데이터 기반 휴관일 자동 계산
-- 여러 날짜 선택 기반 슬롯 일괄 관리
