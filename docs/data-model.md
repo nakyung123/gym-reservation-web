@@ -15,6 +15,8 @@ Firestore 운영 분기와 MySQL 전용 repository는 제거됐다. 옛 `NEXT_PU
 
 ## 주요 테이블
 
+모든 테이블과 컬럼의 기준은 `prisma/schema.prisma` 다. 아래는 예약 흐름에 필요한 일부다.
+
 ### gyms
 
 체육관 기본 정보 테이블이다.
@@ -47,6 +49,7 @@ Firebase Auth uid에 연결되는 앱 전용 프로필/설정 테이블이다.
 | 필드 | 설명 |
 | --- | --- |
 | `user_id` | Firebase Auth uid |
+| `login_id` | 사용자가 정하는 로그인 아이디. unique, 한 번 정하면 바꾸지 않는다 |
 | `nickname` | 가입 시 자동 생성되는 내부 unique 값. 현재 사용자에게 노출·편집되지 않으며 문의 표시명 최후 폴백 등에만 쓰인다 |
 | `provider` | 표시/통계용 로그인 provider. 권한 판단에는 사용하지 않는다 |
 | `preferred_region` | 선호 지역 |

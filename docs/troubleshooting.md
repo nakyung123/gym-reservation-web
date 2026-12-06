@@ -21,7 +21,7 @@
 
 **원인 분석** — 검사와 갱신 사이에 간격이 있는 전형적인 TOCTOU다. 트랜잭션으로 감싸도 기본 격리 수준에서는 두 트랜잭션이 같은 값을 읽는 것을 막지 못한다. 애플리케이션이 아니라 **DB가 검사와 증가를 한 번에 처리**해야 한다.
 
-**해결** — 카운터 증가 조건을 `UPDATE` 문 자체에 넣고, 갱신된 행 수로 성공 여부를 판단한다. ([db-reservation-repository.ts:153](../src/lib/server/db-reservation-repository.ts#L153))
+**해결** — 카운터 증가 조건을 `UPDATE` 문 자체에 넣고, 갱신된 행 수로 성공 여부를 판단한다. ([`db-reservation-repository.ts`](../src/lib/server/db-reservation-repository.ts) 의 `reserveSlot`)
 
 ```sql
 UPDATE reservation_slots
@@ -57,7 +57,7 @@ WHERE gym_id = $1 AND sport = $2 AND "date" = $3 AND "time" = $4
 
 **원인 분석** — 정합성의 최종 방어선을 애플리케이션 코드에 두면 안 된다. **DB의 UNIQUE 제약**이 유일하게 신뢰할 수 있는 지점이다.
 
-**해결** — `(userId, gymId, sport, date, time)`을 인코딩한 `activeKey`를 만들고, `reservation_locks.activeKey`에 UNIQUE를 건다. 예약 생성 트랜잭션은 슬롯 카운터 증가 · 예약 생성 · lock 생성을 함께 수행하고, lock INSERT가 UNIQUE 충돌(P2002)을 내면 트랜잭션 전체가 롤백된다. ([db-reservation-repository.ts:1004](../src/lib/server/db-reservation-repository.ts#L1004))
+**해결** — `(userId, gymId, sport, date, time)`을 인코딩한 `activeKey`를 만들고, `reservation_locks.activeKey`에 UNIQUE를 건다. 예약 생성 트랜잭션은 슬롯 카운터 증가 · 예약 생성 · lock 생성을 함께 수행하고, lock INSERT가 UNIQUE 충돌(P2002)을 내면 트랜잭션 전체가 롤백된다. ([`db-reservation-repository.ts`](../src/lib/server/db-reservation-repository.ts) 의 `createReservationInDb`)
 
 취소 시에는 lock을 제거하고 슬롯 카운터를 감소시켜, 같은 자리를 다시 예약할 수 있게 한다.
 
@@ -137,7 +137,7 @@ WHERE gym_id = $1 AND sport = $2 AND "date" = $3 AND "time" = $4
 
 **(1) 데이터가 적으면 인덱스는 사용되지 않는다.** dev 규모(1,328행)에서는 플래너가 여전히 Seq Scan을 골랐다. 이건 버그가 아니라 정상 동작이다. 전체의 상당 비율을 읽어야 하는 쿼리라면 순차 스캔이 실제로 더 빠르다. 그래서 부하 테스트에서는 예약을 12만건까지 늘리고, 날짜를 2년(730일)에 분산시켜 **한 달 조회가 전체의 약 4%**가 되게 만들었다. 인덱스가 유리해지는 선택도를 인위적으로 만들어 준 것이다.
 
-**(2) HTTP 응답시간만 재면 잘못된 결론에 도달한다.** 관리자 엔드포인트는 요청마다 `verifyIdToken(idToken, true)`로 Firebase에 **revoked 토큰 검사 네트워크 왕복**을 한다. 권한 회수를 즉시 반영하기 위한 의도적 선택이다([admin-auth.ts:43](../src/lib/server/admin-auth.ts#L43)). 이 왕복이 응답시간의 대부분을 차지해서, DB 쿼리가 아무리 빨라져도 **HTTP 개선폭은 작게 나온다.**
+**(2) HTTP 응답시간만 재면 잘못된 결론에 도달한다.** 관리자 엔드포인트는 요청마다 `verifyIdToken(idToken, true)`로 Firebase에 **revoked 토큰 검사 네트워크 왕복**을 한다. 권한 회수를 즉시 반영하기 위한 의도적 선택이다([`admin-auth.ts`](../src/lib/server/admin-auth.ts) 의 `verifyAdminTokenFromRequest`). 이 왕복이 응답시간의 대부분을 차지해서, DB 쿼리가 아무리 빨라져도 **HTTP 개선폭은 작게 나온다.**
 
 그래서 부하 테스트를 두 계층으로 나눠서 측정한다. `admin-read.js`가 HTTP를 재고, `db-timing.mjs`가 `EXPLAIN ANALYZE`로 DB 계층만 따로 잰다. 두 숫자를 함께 봐야 "DB는 빨라졌지만 사용자 체감은 인증 비용에 묶여 있다"는 결론에 도달할 수 있다.
 
