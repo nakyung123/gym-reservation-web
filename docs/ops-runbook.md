@@ -243,7 +243,9 @@ FROM rate_limit_buckets;
 > **운영(Vercel) 빌드는 이 값을 설정하지 않으므로 가드가 살아 있다.** Vercel env에 위 3개가
 > 반드시 들어 있어야 운영 빌드가 통과한다.
 
-### 운영(Vercel) 환경변수 전체 (`.env.example` 기준)
+### 운영(Vercel) 주요 환경변수
+
+전체 목록은 코드가 기준이다: `git grep -ohE 'process\.env\.[A-Z0-9_]+' -- src scripts prisma next.config.ts | sort -u`. 아래 표는 빠지면 동작이 막히는 것과 공개 여부를 적은 것이다.
 
 | 그룹 | 변수 | 비고 |
 |---|---|---|
@@ -256,6 +258,9 @@ FROM rate_limit_buckets;
 | 네이버 OAuth | `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`, `NAVER_REDIRECT_URI` | 서버 전용. redirect는 운영 도메인 |
 | 데이터 백엔드 | `NEXT_PUBLIC_GYM_DATA_BACKEND` / `_FAVORITE_` / `_RESERVATION_` | 운영은 모두 `db`. 옛 `*_DATA_SOURCE`는 throw |
 | Postgres | `DATABASE_URL`, `DIRECT_URL` | Supabase 통합값 매핑(아래) |
+| cron | `CRON_SECRET` | 서버 전용. 누락 시 `/api/cron/*` 가 500(일일 리포트·원장 동기화·결제 정리가 돌지 않음) |
+| 결제 | `PAYMENT_PROVIDER` | 비우거나 `none` 이면 결제 없이 예약. `toss` 면 테스트 결제. 그 밖의 값은 throw |
+| 결제(toss 일 때) | `TOSS_CLIENT_KEY`, `TOSS_SECRET_KEY` | 클라이언트 키는 공개값이지만 서버가 화면에 내려준다(`NEXT_PUBLIC_` 아님). 둘 다 `test_` 로 시작해야 하고 클라이언트 키는 `test_ck_` 만 받는다. 누락·live 키면 throw. 예약 화면(`/reserve/[gymId]`)이 렌더 중 이 설정을 읽어 화면이 열리지 않는다 |
 
 - `DATABASE_URL` ← Supabase `POSTGRES_PRISMA_URL` (pooled, 앱 트래픽용)
 - `DIRECT_URL` ← Supabase `POSTGRES_URL_NON_POOLING` (direct, migration용)
@@ -291,7 +296,19 @@ FROM rate_limit_buckets;
 - 이미 적용된 마이그레이션 파일을 **편집하거나 삭제하지 않는다**(checksum/이력 깨짐).
 - 되돌리려면 **되돌리는 내용의 새 마이그레이션을 추가**해서 forward로 적용한다.
 - 데이터 손상/대규모 사고 시에는 마이그레이션 되돌리기보다 **Supabase 백업 복구**(§8)를 우선 검토한다.
-- 운영 DB에 마이그레이션을 적용하는 절차(PowerShell 임시 주입):
+- 운영 DB에 마이그레이션을 적용하는 절차. 운영 주소(`DATABASE_URL`, `DIRECT_URL`)는 아래 (1)·(2) 중 하나로 넣는다. 값·호스트는 출력하지 않는다.
+
+(1) 원래 폴더의 `.env.production.local` 을 이름으로만 넘긴다(파일을 열지 않는다).
+
+```powershell
+# 1) 읽기만: 대상이 운영(Datasource 가 supabase.com)인지, 대기 중인 마이그레이션이 예상한 것뿐인지 본다
+npx dotenv -e C:/nakyung/gym-reservation-web/.env.production.local -v PRISMA_ENV=production -- npx prisma migrate status
+
+# 2) 쓰기(사용자 허락 뒤에만)
+npx dotenv -e C:/nakyung/gym-reservation-web/.env.production.local -- npm run db:migrate:prod
+```
+
+(2) PowerShell 임시 주입:
 
 ```powershell
 # 1) 운영 URL 임시 주입 (작은따옴표 필수, 외부 노출 금지)
