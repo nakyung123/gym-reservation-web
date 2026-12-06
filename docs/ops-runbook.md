@@ -316,6 +316,10 @@ npx dotenv -e C:/nakyung/gym-reservation-web/.env.production.local -- npm run db
 $env:DATABASE_URL = '<POSTGRES_PRISMA_URL>'
 $env:DIRECT_URL   = '<POSTGRES_URL_NON_POOLING>'
 
+# 읽기만: 대상이 운영인지, 대기 중인 마이그레이션이 예상한 것뿐인지 본다.
+# PRISMA_ENV=production 이 없으면 prisma.config.ts 가 .env.local 로 주소를 덮어써 로컬 DB 를 본다.
+npx dotenv -v PRISMA_ENV=production -- npx prisma migrate status
+
 # 2) 운영 전용 스크립트 (PRISMA_ENV=production 마커가 .env.local override를 건너뛴다)
 npm run db:migrate:prod   # 운영 DB에 migration 적용
 
