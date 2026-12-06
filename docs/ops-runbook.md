@@ -293,7 +293,8 @@ FROM rate_limit_buckets;
 ### DB Rollback (마이그레이션 되돌리기)
 
 - Prisma 마이그레이션은 **forward-only**다. down 마이그레이션이 없다.
-- 이미 적용된 마이그레이션 파일을 **편집하거나 삭제하지 않는다**(checksum/이력 깨짐).
+- 이미 적용된 마이그레이션 파일을 **편집하거나 삭제하지 않는다**(checksum/이력 깨짐). PR 과 main 푸시의 CI 단계 `Check applied migrations are unchanged`(`scripts/check-migrations-unchanged.mjs`)가 막는다. 로컬: `node scripts/check-migrations-unchanged.mjs origin/dev`.
+- 운영 DB 적용은 그 마이그레이션이 든 PR 이 `dev` 에 합쳐진 뒤에 한다. 합치기 전에 적용하고 같은 PR 에서 고치면 검사가 잡지 못한다.
 - 되돌리려면 **되돌리는 내용의 새 마이그레이션을 추가**해서 forward로 적용한다.
 - 데이터 손상/대규모 사고 시에는 마이그레이션 되돌리기보다 **Supabase 백업 복구**(§8)를 우선 검토한다.
 - 운영 DB에 마이그레이션을 적용하는 절차. 운영 주소(`DATABASE_URL`, `DIRECT_URL`)는 아래 (1)·(2) 중 하나로 넣는다. 값·호스트는 출력하지 않는다.
@@ -330,11 +331,12 @@ $env:DIRECT_URL   = $null
 
 ## 7. CI 실패 대응
 
-CI(`.github/workflows/ci.yml`)는 `main` push와 PR에서 돈다. Postgres 17 서비스 컨테이너 위에서
-순서대로: `npm ci` → `db:test:migrate` → `test` → `lint` → `build`(`SKIP_ADMIN_ENV_CHECK=1`).
+CI(`.github/workflows/ci.yml`)가 도는 조건은 파일의 `on:` 절이 기준이다. Postgres 17 서비스 컨테이너 위에서
+순서대로: 적용된 마이그레이션 변경 검사 → `npm ci` → `db:test:migrate` → `test` → `lint` → `build`(`SKIP_ADMIN_ENV_CHECK=1`).
 
 | 실패 단계 | 흔한 원인 | 로컬 재현 |
 |---|---|---|
+| Check applied migrations are unchanged | 이미 있던 `prisma/migrations/*/migration.sql` 을 고치거나 지우거나 폴더 이름을 바꿈. 바꿀 것은 새 마이그레이션으로 더한다 | `node scripts/check-migrations-unchanged.mjs origin/dev` |
 | Apply test database migrations | 마이그레이션 SQL 오류, shadow DB 이슈 | `npm run db:test:migrate` (test DB 필요) |
 | Test | 단언/스키마 변경 누락, DB 의존 테스트 | `npm run test` (test DB 필요) |
 | Lint | eslint 위반 | `npm run lint` |
