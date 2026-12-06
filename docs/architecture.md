@@ -65,7 +65,7 @@ Postgres (Supabase 운영 / Docker dev)
 
 ## Rate limit
 
-OAuth 시작·callback·token·finalize 흐름, 관리자 API, 관리자 페이지, FAQ 챗봇은 DB 기반 rate limit을 통과해야 한다. 식별자는 `RATE_LIMIT_HMAC_SECRET`으로 HMAC 해시해 저장하며, 원문 IP·ticket·token 값은 저장하지 않는다.
+관리자 API·페이지, OAuth, 로그인·가입 확인, FAQ 챗봇, 결제 준비, 공개 문의 작성 등 남용될 수 있는 경로는 DB 기반 rate limit 을 통과해야 한다. 적용된 곳은 `git grep -l checkRateLimit -- src/app` 로 본다. 식별자는 `RATE_LIMIT_HMAC_SECRET`으로 HMAC 해시해 저장하며, 원문 IP·ticket·token 값은 저장하지 않는다.
 
 ## 보안 경계
 
