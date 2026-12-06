@@ -124,6 +124,8 @@
 - UI 변경: `npm run lint`, 필요 시 사용자에게 브라우저 확인 요청 (상세: [src/components/AGENTS.md](src/components/AGENTS.md))
 - 빌드 영향 변경: `npm run build`
 
+CI(`.github/workflows/ci.yml`)의 작업 이름 `Test, lint and build` 는 ruleset 의 필수 체크 이름이다. 바꾸면 ruleset 도 같이 고친다.
+
 Windows 환경에서는 Prisma/Next dev server 파일 잠금을 주의한다. `npm run build`는 테스트나 dev server와 동시에 실행하지 않는다.
 
 DB 관련 변경은 migration과 test DB 흐름을 저장소 설정에서 확인한 뒤 진행한다. 운영 DB 영향 가능성이 있거나 destructive DB 명령이면 사용자 확인을 먼저 받는다.
