@@ -49,6 +49,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          # 적용된 마이그레이션 검사가 base 커밋과 비교하려면 이력이 필요하다(저장소 약 29MB).
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v6
@@ -58,6 +61,13 @@ jobs:
           # npm ci가 sync 불일치로 실패한다(@swc/helpers 노드 등).
           node-version: 24
           cache: npm
+
+      # 이미 있던 prisma/migrations/*/migration.sql 이 바뀌거나 지워지면 실패한다. 새 폴더 추가는 통과.
+      # PR 은 PR 의 base 커밋, main 푸시는 푸시 전 main 커밋과 비교한다. 의존성이 필요 없어 npm ci 앞에 둔다.
+      - name: Check applied migrations are unchanged
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: node scripts/check-migrations-unchanged.mjs "$BASE_SHA"
 
       - name: Install dependencies
         run: npm ci
