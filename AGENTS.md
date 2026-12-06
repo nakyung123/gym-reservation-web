@@ -25,7 +25,7 @@
 
 ## 프로젝트 컨텍스트
 
-- 경로: `C:\Users\82107\nakyung\gym-reservation-web`
+- 경로: `C:\nakyung\gym-reservation-web`
 - 로컬 기준 주소: `http://localhost:3000`
 - 목적: 공공체육시설 예약, 예약 상세, 즐겨찾기, 관리자 예약/시설/슬롯 관리 흐름을 안정적으로 제공한다.
 - 스택: Next.js 16, React 19, TypeScript, Tailwind 4, Postgres(Supabase 운영 / Docker dev)/Prisma, Firebase Auth
@@ -34,14 +34,16 @@
 
 명령어와 경로는 추측하지 않는다. 사용 가능한 명령어는 저장소 근거에서 확인한다(`package.json`, `README.md`, `.github/workflows/*`, `Makefile`, `justfile`, `taskfile.yml`).
 
-현재 확인된 주요 명령어:
+명령 전체는 `package.json` 의 `scripts` 가 기준이다. 검증에 자주 쓰는 것:
 
-- `npm run dev`, `npm run lint`, `npm run test`, `npm run build`
-- `npm run db:test:migrate`, `npm run db:migrate:dev`, `npm run db:migrate:deploy`, `npm run db:migrate:prod`
-- `npm run db:seed`, `npm run db:seed:prod`
-- `npx tsc --noEmit --pretty false`
+- `npm run lint`, `npx tsc --noEmit --pretty false`, `npm run build`
+- `npm run test`(테스트 DB 필요), `npm run test:unit`(DB 없이 일부만)
+- 이름이 `:prod` 로 끝나는 스크립트는 운영 DB 에 쓴다. 아래 절차로만 실행한다.
 
-운영(Supabase) DB 작업은 `db:migrate:prod` / `db:seed:prod`만 사용하고, PowerShell에서 `$env:DATABASE_URL` / `$env:DIRECT_URL`을 임시 주입한 뒤 실행한다. 절차 상세는 `.env.example` 주석 참고.
+운영(Supabase) DB 작업은 `db:migrate:prod` / `db:seed:prod` 만 쓴다. 운영 주소(`DATABASE_URL`, `DIRECT_URL`)는 둘 중 하나로 넣는다.
+(1) 원래 폴더의 `.env.production.local` 을 이름으로만 넘긴다: `npx dotenv -e <파일 경로> -- npm run db:migrate:prod`. 파일을 열거나 값을 출력하지 않는다.
+(2) PowerShell 에서 `$env:` 로 임시로 넣고 끝나면 비운다.
+쓰기 전에 `prisma migrate status` 로 대상이 운영인지와 대기 중인 마이그레이션을 먼저 본다. 이때 `-v PRISMA_ENV=production` 을 붙인다. 빠지면 `prisma.config.ts` 가 `.env.local` 로 주소를 덮어써 로컬 DB 를 본다. 절차는 `docs/ops-runbook.md` 6절.
 
 명령어가 불확실하면 만들지 말고 TODO와 확인할 파일을 남긴다.
 
@@ -121,6 +123,8 @@
 - API, repository, Prisma 변경: 관련 테스트, 필요 시 `npm run test` (상세: [prisma/AGENTS.md](prisma/AGENTS.md), [src/lib/server/AGENTS.md](src/lib/server/AGENTS.md))
 - UI 변경: `npm run lint`, 필요 시 사용자에게 브라우저 확인 요청 (상세: [src/components/AGENTS.md](src/components/AGENTS.md))
 - 빌드 영향 변경: `npm run build`
+
+CI(`.github/workflows/ci.yml`)의 작업 이름 `Test, lint and build` 는 ruleset 의 필수 체크 이름이다. 바꾸면 ruleset 도 같이 고친다.
 
 Windows 환경에서는 Prisma/Next dev server 파일 잠금을 주의한다. `npm run build`는 테스트나 dev server와 동시에 실행하지 않는다.
 

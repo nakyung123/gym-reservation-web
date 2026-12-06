@@ -2,14 +2,16 @@
 
 ## 현재 라우트
 
+아래 표는 주요 흐름만 적었다. 전체 목록은 `git ls-files 'src/app/**/page.tsx' 'src/app/**/route.ts'` 로 본다.
+
 | 라우트 | 목적 | 우선순위 |
 | --- | --- | --- |
 | `/` | 서비스 진입 화면과 추천 체육관 | P0 |
 | `/gyms` | 체육관 목록과 검색 | P0 |
 | `/gyms/[id]` | 체육관 상세와 예약 진입 | P0 |
 | `/reserve/[gymId]` | 날짜, 시간, 종목 선택과 예약 생성 | P0 |
-| `/reservations` | 내 예약과 QR 입장권 | P0 |
-| `/reservations/[reservationId]` | 예약 상세와 모바일 입장권 | P0 |
+| `/reservations` | `/mypage` 로 보낸다(예약 조회는 마이페이지 예약내역 탭) | P0 |
+| `/reservations/[reservationId]/detail` | 예약 상세 | P0 |
 | `/login` | 이메일/Google/카카오/네이버 로그인 | P0 |
 | `/signup` | 이메일 회원가입 | P0 |
 | `/reset-password` | 비밀번호 재설정 요청 | P1 |
@@ -69,7 +71,7 @@
 
 ## 핵심 사용자 흐름
 
-`/gyms` -> `/gyms/[id]` -> `/reserve/[gymId]` -> `/reservations` -> `/reservations/[reservationId]`
+`/gyms` -> `/gyms/[id]` -> `/reserve/[gymId]` -> `/mypage` -> `/reservations/[reservationId]/detail`
 
 ## 현재 구현 기준
 
@@ -81,7 +83,7 @@ Supabase Postgres/Prisma입니다. 운영 DB 접근 경계는 `src/lib/server/db
 통해 처리합니다. 익명 로그인 흐름은 제거됐고, 사용자는 이메일/Google/카카오/네이버 계정으로
 로그인한 뒤 예약·즐겨찾기·마이페이지 기능을 사용합니다.
 
-관리자 예약 목록과 상세 조회, 상태 변경은 관리자 API token을 검증한 뒤 처리합니다.
+관리자 예약 목록과 상세 조회, 상태 변경은 Firebase ID token 의 custom claim `admin=true` 를 검증한 뒤 처리합니다.
 슬롯 관리는 날짜, 종목, 시간대 단위의 단건 변경과 현재 조회 날짜 기준 일괄 변경을
 지원합니다.
 
