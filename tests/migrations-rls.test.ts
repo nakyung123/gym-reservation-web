@@ -22,8 +22,9 @@ type Migration = { name: string; sql: string };
 const TABLE_NAME = String.raw`(?:"?public"?\s*\.\s*)?("[^"]+"|[A-Za-z_][A-Za-z0-9_$]*)`;
 // 같은 모양이지만 이름을 따로 잡지 않는다(DROP TABLE 의 이름 목록 전체를 한 번에 잡을 때 쓴다).
 const TABLE_NAME_NO_CAPTURE = String.raw`(?:"?public"?\s*\.\s*)?(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_$]*)`;
+// 1번 묶음은 IF NOT EXISTS(있으면 문자열, 없으면 undefined), 2번 묶음이 테이블 이름이다.
 const CREATE_TABLE = new RegExp(
-  String.raw`\bCREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?${TABLE_NAME}`,
+  String.raw`\bCREATE\s+(?:UNLOGGED\s+)?TABLE\s+(IF\s+NOT\s+EXISTS\s+)?${TABLE_NAME}`,
   "gi",
 );
 // DROP TABLE [IF EXISTS] a, b [CASCADE]: 1번 묶음이 이름 목록이다.
@@ -63,8 +64,9 @@ function tableNamesIn(list: string): string[] {
 // migrations 는 적용 순서(폴더 이름 순서)여야 한다. 한 파일 안에서는 문장이 나온 순서대로
 // DB 가 하는 일을 따라 한다: 지운 테이블은 RLS 상태와 함께 빠지고(같은 이름으로 다시 만들면
 // 켜는 문장이 다시 필요하다), 이름을 바꾸면 RLS 상태도 새 이름으로 옮겨 간다. 마지막 상태로 판정한다.
-// CREATE TABLE 은 RLS 상태를 건드리지 않는다. 같은 이름을 다시 만들려면 DROP 이 먼저 있어야 하고,
-// IF NOT EXISTS 로 이미 있는 테이블을 만나면 DB 는 아무것도 하지 않기 때문이다.
+// CREATE TABLE 은 RLS 를 꺼짐으로 둔다(새 테이블은 RLS 가 꺼져 있다). 그래서 테이블을 만들기 전에
+// 실행된 ENABLE(조건부 DO 블록, ALTER TABLE IF EXISTS)은 DB 에서 아무 일도 하지 않은 것으로 본다.
+// 단 CREATE TABLE IF NOT EXISTS 가 이미 만든 테이블을 만나면 DB 는 아무것도 하지 않으므로 상태를 그대로 둔다.
 function analyzeRls(migrations: Migration[], exempt: Record<string, string>) {
   const createdTables = new Set<string>();
   const rlsEnabled = new Map<string, boolean>();
@@ -74,8 +76,16 @@ function analyzeRls(migrations: Migration[], exempt: Record<string, string>) {
     const steps: { index: number; apply: () => void }[] = [];
 
     for (const match of sql.matchAll(CREATE_TABLE)) {
-      const table = normalizeTableName(match[1]);
-      steps.push({ index: match.index, apply: () => createdTables.add(table) });
+      const ifNotExists = match[1] !== undefined;
+      const table = normalizeTableName(match[2]);
+      steps.push({
+        index: match.index,
+        apply: () => {
+          if (ifNotExists && createdTables.has(table)) return;
+          createdTables.add(table);
+          rlsEnabled.set(table, false);
+        },
+      });
     }
     for (const match of sql.matchAll(DROP_TABLE)) {
       const tables = tableNamesIn(match[1]);
@@ -289,6 +299,38 @@ ALTER TABLE "a" ENABLE ROW LEVEL SECURITY;`,
         `CREATE TABLE "a" ("id" TEXT);
 CREATE TABLE b ("id" TEXT);`,
         `DROP TABLE IF EXISTS "a", public.b CASCADE;`,
+      ),
+    ).toEqual([]);
+  });
+
+  it("테이블을 만들기 전에 조건부로 켠 것(DO 블록)은 인정하지 않는다", () => {
+    expect(
+      tablesWithoutRls(
+        `DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_tables WHERE tablename = 't') THEN
+    EXECUTE 'ALTER TABLE "t" ENABLE ROW LEVEL SECURITY';
+  END IF;
+END $$;`,
+        `CREATE TABLE "t" ("id" TEXT);`,
+      ),
+    ).toEqual(["t"]);
+  });
+
+  it("테이블을 만들기 전에 ALTER TABLE IF EXISTS 로 켠 것은 인정하지 않는다", () => {
+    expect(
+      tablesWithoutRls(
+        `ALTER TABLE IF EXISTS "t" ENABLE ROW LEVEL SECURITY;`,
+        `CREATE TABLE "t" ("id" TEXT);`,
+      ),
+    ).toEqual(["t"]);
+  });
+
+  it("CREATE TABLE IF NOT EXISTS 가 이미 있는 테이블을 만나면 켜 둔 RLS 를 유지한다", () => {
+    expect(
+      tablesWithoutRls(
+        `CREATE TABLE "t" ("id" TEXT);
+ALTER TABLE "t" ENABLE ROW LEVEL SECURITY;`,
+        `CREATE TABLE IF NOT EXISTS "t" ("id" TEXT);`,
       ),
     ).toEqual([]);
   });
