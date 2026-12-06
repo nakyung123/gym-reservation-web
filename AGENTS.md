@@ -43,7 +43,7 @@
 운영(Supabase) DB 작업은 `db:migrate:prod` / `db:seed:prod` 만 쓴다. 운영 주소(`DATABASE_URL`, `DIRECT_URL`)는 둘 중 하나로 넣는다.
 (1) 원래 폴더의 `.env.production.local` 을 이름으로만 넘긴다: `npx dotenv -e <파일 경로> -- npm run db:migrate:prod`. 파일을 열거나 값을 출력하지 않는다.
 (2) PowerShell 에서 `$env:` 로 임시로 넣고 끝나면 비운다.
-쓰기 전에 `prisma migrate status` 로 대상이 운영인지와 대기 중인 마이그레이션을 먼저 본다. 절차는 `docs/ops-runbook.md` 6절.
+쓰기 전에 `prisma migrate status` 로 대상이 운영인지와 대기 중인 마이그레이션을 먼저 본다. 이때 `-v PRISMA_ENV=production` 을 붙인다. 빠지면 `prisma.config.ts` 가 `.env.local` 로 주소를 덮어써 로컬 DB 를 본다. 절차는 `docs/ops-runbook.md` 6절.
 
 명령어가 불확실하면 만들지 말고 TODO와 확인할 파일을 남긴다.
 
