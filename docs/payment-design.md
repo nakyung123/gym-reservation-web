@@ -2,7 +2,7 @@
 
 > **이 문서의 성격 — 먼저 읽기**
 >
-> - 이 문서는 **설계 문서**다. 결제 관련 **코드·스키마·마이그레이션·라우트는 도입하지 않는다**(로드맵 4주차: "결제는 설계만").
+> - 이 문서는 2026-06-11 에 쓴 **설계 문서**다. 결제는 2026-11-22 df6a351 에서 토스 테스트 결제로 구현됐고, 구현은 이 설계와 다른 곳이 있다. 가장 큰 차이: 웹훅을 쓰지 않고 브라우저 승인 요청과 하루 1회 정리 cron 으로 상태를 맞춘다. 구현 기준은 [payment-implementation-plan.md](payment-implementation-plan.md).
 > - 이 문서는 **설계 산출물**이다. 실제 카드 승인·정산·수익화를 운영하려는 시스템이 아니라, "결제를 붙인다면 어떻게 설계할 것인가"를 정리한 것이다. 따라서 실제 PG 계약·사업자 정산·세금계산서 같은 운영 영역은 범위 밖이며, 필요한 지점만 "이렇게 연결된다"로 명시한다.
 > - canonical 규칙은 root [`AGENTS.md`](../AGENTS.md)이며, 이 문서는 그 6원칙(SSOT·SRP·Consistency·Atomicity·Idempotency·No Silent Fallback)을 결제 도메인에 적용한 결과다.
 
@@ -157,7 +157,7 @@ interface PaymentProvider {
 - **RLS**: `Payment` 테이블 deny-default(§5).
 - **카드 원문 비저장**으로 PCI-DSS 핵심 범위를 회피.
 
-## 12. 만약 구현한다면 (단계 스케치 — 지금은 도입하지 않음)
+## 12. 구현 단계 스케치 (2026-06-11 당시)
 
 1. `Payment` 모델 + 마이그레이션(**RLS ENABLE 포함**) + client-safe 타입/타입가드(`src/lib/payment/*`).
 2. `PaymentProvider` 인터페이스 + mock/예시(toss) 구현(`src/lib/server/payment/*`).
