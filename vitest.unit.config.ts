@@ -68,6 +68,11 @@ export default defineConfig({
       "tests/migrations-rls.test.ts",
       // 테스트 실행 중 외부 서비스 값이 지워지는지(tests/setup-env.ts) — 이 설정도 setup-env 를 거치므로 함께 검사한다.
       "tests/external-env-guard.test.ts",
+      // 로그인 외부 요청(카카오·네이버 OAuth)의 응답 해석과 시간 제한. fetch 대역, DB 무관.
+      "src/lib/server/oauth/kakao-provider.test.ts",
+      "src/lib/server/oauth/naver-provider.test.ts",
+      // 아이디 로그인·아이디 찾기의 Firebase REST 요청 시간 제한. fetch 대역, DB 무관.
+      "src/lib/server/firebase-password-verify.test.ts",
     ],
   },
   resolve: {
