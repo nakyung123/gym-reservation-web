@@ -15,6 +15,7 @@ import {
   updateReservationSlotPolicies,
   updateReservationSlotPolicy,
 } from "@/lib/server/db-reservation-repository";
+import { PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/server/prisma-client";
 import { TEST_GYM, futureDate } from "@tests/setup-db";
 
@@ -53,6 +54,81 @@ function futureDateForWeekday(weekday: number) {
 // (reservation-rules의 KST 명시 해석과 동일 — 러너 타임존과 무관하게 동작).
 function dateTimeFor(date: string, time: string) {
   return new Date(`${date}T${time}:00+09:00`);
+}
+
+type SlotKey = { gymId: string; sport: string; date: string; time: string };
+
+// 동시 요청이 실제로 겹치게 만든다. Promise.all 만으로는 트랜잭션이 하나씩 끝날 수 있어서,
+// 정원 검사가 망가진 코드도 통과할 수 있다.
+// 1) 앱과 다른 연결로 슬롯 행을 FOR UPDATE 로 잠근다.
+// 2) start() 로 요청 expectedWaiters 개를 시작한다.
+// 3) 그 요청들의 트랜잭션이 모두 이 잠금을 기다리는 것을 pg_stat_activity 로 확인한다.
+//    시간이 지나면 겹쳤으리라고 가정하지 않는다. 한도 안에 다 모이지 않으면 관측한 수와 함께 실패한다.
+// 4) 잠금을 풀고 결과를 돌려준다.
+// expectedWaiters 는 앱 연결 풀 크기(Prisma 기본값 물리 CPU × 2 + 1, 최소 3)를 넘기지 않는다.
+// 넘기면 남는 요청이 연결을 기다리느라 잠금 대기 수가 모이지 않는다.
+async function runWhileSlotLocked<T>(
+  key: SlotKey,
+  expectedWaiters: number,
+  start: () => Promise<T>[],
+): Promise<T[]> {
+  const locker = new PrismaClient();
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let markLocked!: () => void;
+  const locked = new Promise<void>((resolve) => {
+    markLocked = resolve;
+  });
+  const lockTx = locker.$transaction(
+    async (tx) => {
+      const rows = await tx.$executeRaw`
+        SELECT 1 FROM reservation_slots
+        WHERE gym_id = ${key.gymId} AND sport = ${key.sport}
+          AND "date" = ${key.date} AND "time" = ${key.time}
+        FOR UPDATE`;
+      if (rows !== 1) {
+        throw new Error(`잠글 슬롯 행이 없습니다(찾은 행 ${rows}개). 테스트에서 슬롯을 먼저 만드세요.`);
+      }
+      markLocked();
+      await released;
+    },
+    { maxWait: 5_000, timeout: 20_000 },
+  );
+
+  let pending: Promise<T>[] = [];
+  try {
+    await Promise.race([locked, lockTx]);
+    pending = start();
+
+    const deadline = Date.now() + 10_000;
+    let waiting = 0;
+    for (;;) {
+      const [row] = await locker.$queryRaw<{ waiting: bigint }[]>`
+        SELECT count(*)::bigint AS waiting FROM pg_stat_activity
+        WHERE datname = current_database()
+          AND wait_event_type = 'Lock'
+          AND query ILIKE '%reservation_slots%'`;
+      waiting = Number(row.waiting);
+      if (waiting >= expectedWaiters) break;
+      if (Date.now() > deadline) {
+        throw new Error(
+          `슬롯 잠금을 기다리는 트랜잭션이 ${expectedWaiters}개가 되지 않았습니다(관측 ${waiting}개). 동시 실행을 보장하지 못해 판정하지 않습니다.`,
+        );
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+
+    release();
+    await lockTx;
+    return await Promise.all(pending);
+  } finally {
+    release();
+    // 실패로 빠져나와도 시작한 요청과 잠금 트랜잭션이 다음 테스트로 새지 않게 끝까지 기다린다.
+    await Promise.allSettled([lockTx, ...pending]);
+    await locker.$disconnect();
+  }
 }
 
 describe("createReservationInDb", () => {
@@ -340,6 +416,70 @@ describe("createReservationInDb", () => {
       },
     });
     expect(slot.reservedCount).toBe(1);
+  });
+
+  it("정원보다 많은 사용자의 트랜잭션이 실제로 겹쳐도 정원만큼만 성공하고 카운터는 실제 예약 수와 같다", async () => {
+    const draft = draftFor("11:00");
+    const capacity = 1;
+    const users = ["race-user-1", "race-user-2", "race-user-3"];
+    await prisma.reservationSlot.create({ data: { ...draft, capacity } });
+
+    const results = await runWhileSlotLocked(draft, users.length, () =>
+      users.map((userId) =>
+        createReservationInDb({ userId, draft, gym: TEST_GYM }),
+      ),
+    );
+
+    const okCount = results.filter((result) => result.ok).length;
+    const fullCount = results.filter(
+      (result) => !result.ok && result.status === "full",
+    ).length;
+    expect(okCount).toBe(capacity);
+    expect(fullCount).toBe(users.length - capacity);
+
+    // DB 불변식(load-test/setup/slot.mjs verify 와 같은 네 가지)
+    const slot = await prisma.reservationSlot.findUniqueOrThrow({
+      where: { gymId_sport_date_time: draft },
+    });
+    const reservations = await prisma.reservation.findMany({
+      where: { ...draft, status: "reserved" },
+      select: { userId: true, activeKey: true },
+    });
+    expect(slot.reservedCount).toBeLessThanOrEqual(slot.capacity);
+    expect(reservations).toHaveLength(slot.reservedCount);
+    expect(new Set(reservations.map((r) => r.userId)).size).toBe(
+      reservations.length,
+    );
+    expect(new Set(reservations.map((r) => r.activeKey)).size).toBe(
+      reservations.length,
+    );
+    expect(await prisma.reservationLock.count()).toBe(reservations.length);
+  });
+
+  it("같은 사용자의 동시 요청이 실제로 겹쳐도 하나만 성공하고 나머지는 duplicate 이다", async () => {
+    const draft = draftFor("14:00");
+    const attempts = 3;
+    await prisma.reservationSlot.create({ data: { ...draft, capacity: 10 } });
+
+    const results = await runWhileSlotLocked(draft, attempts, () =>
+      Array.from({ length: attempts }, () =>
+        createReservationInDb({ userId: userA, draft, gym: TEST_GYM }),
+      ),
+    );
+
+    const okCount = results.filter((result) => result.ok).length;
+    const duplicateCount = results.filter(
+      (result) => !result.ok && result.status === "duplicate",
+    ).length;
+    expect(okCount).toBe(1);
+    expect(duplicateCount).toBe(attempts - 1);
+
+    const slot = await prisma.reservationSlot.findUniqueOrThrow({
+      where: { gymId_sport_date_time: draft },
+    });
+    expect(slot.reservedCount).toBe(1);
+    expect(await prisma.reservation.count()).toBe(1);
+    expect(await prisma.reservationLock.count()).toBe(1);
   });
 
   it("슬롯 조회는 저장된 카운터와 기본 정원을 함께 반환한다", async () => {

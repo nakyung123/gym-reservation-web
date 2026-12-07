@@ -1,6 +1,6 @@
 // 부하 테스트 대상 슬롯 준비 / 정합성 검증 / 정리.
 //
-//   node load-test/setup/slot.mjs prepare > load-test/target.json
+//   node load-test/setup/slot.mjs prepare [정원] > load-test/target.json   → 정원을 빼면 10
 //   node load-test/setup/slot.mjs verify    → 실제 DB 상태로 불변식 검사(핵심 검증)
 //   node load-test/setup/slot.mjs clean     → 테스트가 만든 예약 삭제 + 슬롯 카운터 복구
 //
@@ -14,7 +14,17 @@ const prisma = new PrismaClient();
 // 부하 테스트가 만든 예약은 이 prefix의 userId를 가진다 → clean이 정확히 이것만 지운다.
 const UID_PREFIX = "k6load-";
 
-async function pickTarget() {
+// 정원 인자: 없으면 10(2026-11-23 측정과 같음). 정원 3·10 전후 비교(2026-12-08)에서 정원 3 을 쓴다.
+function parseCapacity(arg) {
+  if (arg === undefined) return 10;
+  const n = Number(arg);
+  if (!Number.isInteger(n) || n < 1) {
+    throw new Error(`정원은 1 이상의 정수여야 합니다: ${arg}`);
+  }
+  return n;
+}
+
+async function pickTarget(capacity = 10) {
   const gym = await prisma.gym.findFirst({
     where: { isActive: true },
     include: { sports: true },
@@ -32,11 +42,11 @@ async function pickTarget() {
   d.setDate(d.getDate() + 14);
   const date = d.toISOString().slice(0, 10);
 
-  return { gymId: gym.id, sport, date, time, capacity: 10 };
+  return { gymId: gym.id, sport, date, time, capacity };
 }
 
 async function prepare() {
-  const t = await pickTarget();
+  const t = await pickTarget(parseCapacity(process.argv[3]));
   await prisma.reservationSlot.upsert({
     where: {
       gymId_sport_date_time: {
