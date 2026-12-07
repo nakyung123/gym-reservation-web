@@ -1,4 +1,5 @@
 import "server-only";
+import { Prisma } from "@prisma/client";
 
 export function serverErrorResponse(
   userMessage: string,
@@ -14,6 +15,7 @@ type SafeErrorLogDetail = {
   errorType: string;
   name?: string;
   code?: string;
+  detail?: string;
 };
 
 function toSafeErrorLogDetail(error: unknown): SafeErrorLogDetail {
@@ -29,7 +31,41 @@ function toSafeErrorLogDetail(error: unknown): SafeErrorLogDetail {
     detail.code = code;
   }
 
+  const engineDetail = readPrismaTimeoutDetail(error);
+  if (engineDetail) {
+    detail.detail = engineDetail;
+  }
+
   return detail;
+}
+
+// P2024(연결 풀 대기 초과)·P2028(트랜잭션 API 오류)은 같은 코드 안에 원인이 여럿이라 코드만으로는
+// 구분되지 않는다(예: 트랜잭션 시작 시간 초과 / 실행 시간 초과). 그래서 이 두 코드일 때만
+// Prisma 엔진이 정해 둔 문장 부분을 잘라 남긴다. 엔진 문장은 시간·연결 수만 담는다.
+// 메시지 전체는 남기지 않는다. 호출 위치나 넘긴 값(예약자 연락처 등)이 붙을 수 있다.
+const PRISMA_TIMEOUT_CODES = new Set(["P2024", "P2028"]);
+const PRISMA_TIMEOUT_DETAIL_PATTERNS = [
+  /Unable to start a transaction in the given time\./,
+  /Transaction already closed: [ -~]*/,
+  /Timed out fetching a new connection from the connection pool\.[ -~]*/,
+];
+const PRISMA_TIMEOUT_DETAIL_MAX_LENGTH = 300;
+
+function readPrismaTimeoutDetail(error: unknown): string | undefined {
+  if (
+    !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+    !PRISMA_TIMEOUT_CODES.has(error.code)
+  ) {
+    return undefined;
+  }
+
+  for (const pattern of PRISMA_TIMEOUT_DETAIL_PATTERNS) {
+    const matched = pattern.exec(error.message);
+    if (matched) {
+      return matched[0].slice(0, PRISMA_TIMEOUT_DETAIL_MAX_LENGTH);
+    }
+  }
+  return undefined;
 }
 
 function readStringProperty(value: unknown, key: string): string | null {
