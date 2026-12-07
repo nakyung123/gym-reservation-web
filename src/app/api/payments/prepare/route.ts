@@ -1,6 +1,9 @@
 import type { NextRequest } from "next/server";
 import { verifyIdTokenFromRequest } from "@/lib/server/auth";
-import { serverErrorResponse } from "@/lib/server/api-error-response";
+import {
+  serverErrorOrBusyResponse,
+  serverErrorResponse,
+} from "@/lib/server/api-error-response";
 import { preparePaymentInDb } from "@/lib/server/db-payment-repository";
 import { getPaymentMode } from "@/lib/server/payment/payment-config";
 import { parseCreateReservationRequest } from "@/lib/server/reservation-create-request";
@@ -46,7 +49,8 @@ export async function POST(request: NextRequest) {
     });
     if (!limit.ok) return rateLimitedJsonResponse(limit);
   } catch (error) {
-    return serverErrorResponse(
+    // rate limit 기록도 DB 를 쓴다. DB 연결 대기로 실패하면 503 busy, 그 밖의 오류는 500.
+    return serverErrorOrBusyResponse(
       "요청을 처리하지 못했습니다.",
       "Rate limit check failed for payment prepare",
       error,
@@ -67,7 +71,8 @@ export async function POST(request: NextRequest) {
       provider: mode,
     });
   } catch (error) {
-    return serverErrorResponse(
+    // 정원 선점 트랜잭션이 DB 연결 대기로 실패하면 503 busy, 그 밖의 오류는 500.
+    return serverErrorOrBusyResponse(
       "결제를 준비하지 못했습니다.",
       "Failed to prepare payment",
       error,

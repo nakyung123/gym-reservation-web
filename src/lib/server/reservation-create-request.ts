@@ -2,7 +2,7 @@ import "server-only";
 import { gymRepository } from "@/lib/gym-repository-provider";
 import { isPaymentMethod, isSport } from "@/lib/domain-constants";
 import { parsePhone } from "@/lib/user-profile";
-import { serverErrorResponse } from "@/lib/server/api-error-response";
+import { serverErrorOrBusyResponse } from "@/lib/server/api-error-response";
 import type { CreateReservationInput } from "@/lib/server/db-reservation-repository";
 import type { Gym } from "@/types/domain";
 
@@ -101,7 +101,8 @@ export async function parseCreateReservationRequest(
   } catch (error) {
     return {
       ok: false,
-      response: serverErrorResponse(
+      // DB 연결 대기로 실패하면 503 busy(예약 생성·결제 준비 같은 응답), 그 밖의 오류는 500.
+      response: serverErrorOrBusyResponse(
         "체육관 정보를 불러오지 못했습니다.",
         "Failed to fetch gym for reservation creation",
         error,

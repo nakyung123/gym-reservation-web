@@ -7,7 +7,10 @@ import {
 } from "@/lib/server/db-reservation-repository";
 import { isReservationStatus, isSport } from "@/lib/domain-constants";
 import { isValidReservationDateValue } from "@/lib/reservation-rules";
-import { serverErrorResponse } from "@/lib/server/api-error-response";
+import {
+  serverErrorOrBusyResponse,
+  serverErrorResponse,
+} from "@/lib/server/api-error-response";
 import { notifyReservationEvent } from "@/lib/server/reservation-notify";
 import { getPaymentMode } from "@/lib/server/payment/payment-config";
 import { parseCreateReservationRequest } from "@/lib/server/reservation-create-request";
@@ -132,7 +135,8 @@ export async function POST(request: NextRequest) {
       gym,
     });
   } catch (error) {
-    return serverErrorResponse(
+    // DB 연결 대기로 실패하면 503 busy, 그 밖의 오류는 500.
+    return serverErrorOrBusyResponse(
       "예약 요청을 처리하지 못했습니다.",
       "Failed to create reservation",
       error,
