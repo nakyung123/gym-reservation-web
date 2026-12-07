@@ -214,3 +214,86 @@ describe("fetchNaverUserInfo", () => {
     await expect(fetchNaverUserInfo("AT")).rejects.toThrow(/해석/);
   });
 });
+
+// 응답하지 않는 네이버 서버를 흉내 낸다. 가짜 fetch 는 받은 signal 이 끊길 때 그 이유로 reject 하고,
+// 그 전에는 끝나지 않는다. signal 을 받지 못하면 영원히 끝나지 않는다.
+// vitest 가짜 타이머는 AbortSignal.timeout 을 움직이지 못해(Node 24 에서 확인) AbortSignal.timeout 을
+// 테스트가 쥔 AbortController 의 signal 로 바꾸고, 시간 초과는 그 controller 를 직접 끊어 일으킨다.
+function stubHangingFetch() {
+  const controller = new AbortController();
+  const timeoutSpy = vi
+    .spyOn(AbortSignal, "timeout")
+    .mockReturnValue(controller.signal);
+  const fetchMock = vi.fn(
+    (_url: string | URL | Request, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        const signal = init?.signal;
+        signal?.addEventListener("abort", () => reject(signal.reason));
+      }),
+  );
+  global.fetch = fetchMock as unknown as typeof fetch;
+  return {
+    timeoutSpy,
+    fetchMock,
+    fireTimeout: () =>
+      controller.abort(
+        new DOMException("The operation was aborted due to timeout", "TimeoutError"),
+      ),
+  };
+}
+
+// 끝났는지 표시하는 변수를 달아 둔다. 끊기 전에 끝나지 않았는지 보기 위해서다.
+function track<T>(promise: Promise<T>) {
+  const state = { settled: false };
+  const tracked = promise.finally(() => {
+    state.settled = true;
+  });
+  // 끊기 전 단언이 실패해도 처리되지 않은 reject 경고가 나지 않게 한다.
+  tracked.catch(() => {});
+  return { state, tracked };
+}
+
+describe("네이버 요청 시간 제한", () => {
+  const originalEnv = { ...process.env };
+  const originalFetch = global.fetch;
+
+  beforeEach(() => {
+    process.env.NAVER_CLIENT_ID = "id";
+    process.env.NAVER_CLIENT_SECRET = "secret";
+    process.env.NAVER_REDIRECT_URI = "http://localhost/cb";
+  });
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+    global.fetch = originalFetch;
+    vi.restoreAllMocks();
+  });
+
+  it("토큰 교환은 5초 시간 제한 신호를 fetch 에 넘기고, 시간이 넘으면 오류로 끝난다", async () => {
+    const { timeoutSpy, fetchMock, fireTimeout } = stubHangingFetch();
+
+    const { state, tracked } = track(exchangeNaverCode("c", "s"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(timeoutSpy).toHaveBeenCalledWith(5_000);
+    expect(fetchMock.mock.calls[0][1]?.signal).toBe(timeoutSpy.mock.results[0].value);
+    expect(state.settled).toBe(false);
+
+    fireTimeout();
+    await expect(tracked).rejects.toMatchObject({ name: "TimeoutError" });
+  });
+
+  it("사용자 정보 조회는 5초 시간 제한 신호를 fetch 에 넘기고, 시간이 넘으면 오류로 끝난다", async () => {
+    const { timeoutSpy, fetchMock, fireTimeout } = stubHangingFetch();
+
+    const { state, tracked } = track(fetchNaverUserInfo("AT"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(timeoutSpy).toHaveBeenCalledWith(5_000);
+    expect(fetchMock.mock.calls[0][1]?.signal).toBe(timeoutSpy.mock.results[0].value);
+    expect(state.settled).toBe(false);
+
+    fireTimeout();
+    await expect(tracked).rejects.toMatchObject({ name: "TimeoutError" });
+  });
+});

@@ -8,6 +8,9 @@ import "server-only";
 const NAVER_AUTHORIZE_URL = "https://nid.naver.com/oauth2.0/authorize";
 const NAVER_TOKEN_URL = "https://nid.naver.com/oauth2.0/token";
 const NAVER_USER_INFO_URL = "https://openapi.naver.com/v1/nid/me";
+// 네이버가 응답하지 않으면 로그인 요청이 함수 실행 한도까지 멈춘다. 이를 막는 시간 제한이다.
+// AbortSignal.timeout 은 응답 헤더와 본문 읽기를 모두 끊는다. 5초는 잰 값이 아니라 추정이다.
+const NAVER_REQUEST_TIMEOUT_MS = 5_000;
 
 export type NaverTokenSet = {
   accessToken: string;
@@ -70,6 +73,7 @@ export async function exchangeNaverCode(
     },
     body,
     cache: "no-store",
+    signal: AbortSignal.timeout(NAVER_REQUEST_TIMEOUT_MS),
   });
 
   if (!response.ok) {
@@ -117,6 +121,7 @@ export async function fetchNaverUserInfo(
     method: "GET",
     headers: { Authorization: `Bearer ${accessToken}` },
     cache: "no-store",
+    signal: AbortSignal.timeout(NAVER_REQUEST_TIMEOUT_MS),
   });
 
   if (!response.ok) {
