@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/payments/prepare/route";
@@ -166,5 +167,68 @@ describe("POST /api/payments/prepare", () => {
     expect(response.status).toBe(409);
     expect(body.status).toBe("in-progress");
     expect(await prisma.payment.count()).toBe(1);
+  });
+
+  // 과부하: DB 연결을 기다리다 실패하면 503 busy 로 다시 시도를 안내한다(예약 생성 API 와 같은 응답).
+  function busyError(code: "P2024" | "P2028", message: string) {
+    return new Prisma.PrismaClientKnownRequestError(message, {
+      code,
+      clientVersion: "6.19.3",
+    });
+  }
+
+  async function expectBusyResponse(response: Response) {
+    const body = (await response.json()) as unknown;
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Retry-After")).toBe("5");
+    expect(body).toEqual({
+      status: "busy",
+      message:
+        "지금 예약 요청이 많아 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+    });
+    // 결제(pending) 행도, 선점한 정원도 남지 않는다.
+    expect(await prisma.payment.count()).toBe(0);
+    expect(
+      await prisma.reservationSlot.count({
+        where: { reservedCount: { gt: 0 } },
+      }),
+    ).toBe(0);
+  }
+
+  it("정원 선점 트랜잭션이 시작 시간 초과(P2028)로 실패하면 503 busy 를 반환한다", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(prisma, "$transaction").mockRejectedValueOnce(
+      busyError(
+        "P2028",
+        "Transaction API error: Unable to start a transaction in the given time.",
+      ),
+    );
+
+    await expectBusyResponse(await POST(postRequest(validBody())));
+  });
+
+  it("rate limit 기록이 연결 풀 대기 초과(P2024)로 실패하면 503 busy 를 반환한다", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(prisma.rateLimitBucket, "upsert").mockRejectedValueOnce(
+      busyError(
+        "P2024",
+        "Timed out fetching a new connection from the connection pool. More info: http://pris.ly/d/connection-pool (Current connection pool timeout: 10, connection limit: 13)",
+      ),
+    );
+
+    await expectBusyResponse(await POST(postRequest(validBody())));
+  });
+
+  it("정원 선점이 바쁨이 아닌 오류로 실패하면 지금처럼 500 을 반환한다", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(prisma, "$transaction").mockRejectedValueOnce(
+      new Error("database offline"),
+    );
+
+    const response = await POST(postRequest(validBody()));
+    const body = (await response.json()) as { message?: unknown };
+
+    expect(response.status).toBe(500);
+    expect(body.message).toBe("결제를 준비하지 못했습니다.");
   });
 });
