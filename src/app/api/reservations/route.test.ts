@@ -878,7 +878,8 @@ describe("POST /api/reservations", () => {
       message:
         "지금 예약 요청이 많아 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.",
     });
-    // 예약·잠금·슬롯 카운터 어느 것도 남지 않는다(다시 눌러도 안전).
+    // 503 분기에서 route 가 예약·잠금·슬롯 카운터를 더 쓰지 않는다. 실패는 목으로 넣어 쿼리가 실행되지 않으므로
+    // 롤백은 여기서 검사하지 않는다. 시간 초과 뒤 롤백의 근거는 load-test/runs/2026-12-08-booking-overload.md 재현 B·B2.
     expect(await prisma.reservation.count()).toBe(0);
     expect(await prisma.reservationLock.count()).toBe(0);
     expect(

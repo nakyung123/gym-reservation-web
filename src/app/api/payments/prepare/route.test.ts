@@ -186,7 +186,8 @@ describe("POST /api/payments/prepare", () => {
       message:
         "지금 예약 요청이 많아 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.",
     });
-    // 결제(pending) 행도, 선점한 정원도 남지 않는다.
+    // 503 분기에서 route 가 결제(pending) 행이나 정원 선점을 더 쓰지 않는다. 실패는 목으로 넣어 쿼리가 실행되지 않으므로
+    // 롤백은 여기서 검사하지 않는다. 시간 초과 뒤 롤백의 근거는 load-test/runs/2026-12-08-booking-overload.md 재현 B·B2.
     expect(await prisma.payment.count()).toBe(0);
     expect(
       await prisma.reservationSlot.count({
