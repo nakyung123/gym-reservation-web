@@ -1,7 +1,11 @@
 import { Prisma } from "@prisma/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { serverErrorResponse } from "./api-error-response";
+import {
+  isDatabaseBusyError,
+  serverErrorOrBusyResponse,
+  serverErrorResponse,
+} from "./api-error-response";
 
 // Prisma 6.19.3 엔진이 내는 문장(query_engine 파일에서 확인). 앞에 호출 위치가 붙는 경우를 흉내 낸다.
 const TX_START_TIMEOUT =
@@ -161,6 +165,69 @@ describe("serverErrorResponse", () => {
       errorType: "Error",
       name: "PrismaClientKnownRequestError",
       code: "P2028",
+    });
+  });
+});
+
+describe("serverErrorOrBusyResponse", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ["P2028 트랜잭션 시작 시간 초과", prismaError("P2028", TX_START_TIMEOUT)],
+    ["P2028 트랜잭션 실행 시간 초과", prismaError("P2028", TX_EXPIRED)],
+    ["P2024 연결 풀 대기 초과", prismaError("P2024", POOL_TIMEOUT)],
+  ])(
+    "%s 이면 503 busy 와 Retry-After 로 다시 시도를 안내한다",
+    async (_label, error) => {
+      const errorSpy = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
+
+      expect(isDatabaseBusyError(error)).toBe(true);
+      const response = serverErrorOrBusyResponse(
+        "예약 요청을 처리하지 못했습니다.",
+        "Failed to create reservation",
+        error,
+      );
+
+      expect(response.status).toBe(503);
+      expect(response.headers.get("Retry-After")).toBe("5");
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      await expect(response.json()).resolves.toEqual({
+        status: "busy",
+        message:
+          "지금 예약 요청이 많아 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+      });
+      // 바쁨 응답도 원인을 나눌 수 있게 같은 형식으로 로그를 남긴다.
+      expect(errorSpy).toHaveBeenCalledWith(
+        "Failed to create reservation",
+        expect.objectContaining({ code: error.code, detail: expect.any(String) }),
+      );
+    },
+  );
+
+  it.each([
+    ["P2002 고유 제약 위반", prismaError("P2002", "Unique constraint failed")],
+    ["P2034 쓰기 충돌", prismaError("P2034", "Transaction failed due to a write conflict")],
+    ["보통 Error", new Error("database offline")],
+    ["code 가 P2028 인 보통 객체", Object.assign(new Error("x"), { code: "P2028" })],
+    ["문자열", "boom"],
+  ])("%s 는 바쁨이 아니라 지금처럼 500 을 준다", async (_label, error) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    expect(isDatabaseBusyError(error)).toBe(false);
+    const response = serverErrorOrBusyResponse(
+      "예약 요청을 처리하지 못했습니다.",
+      "Failed to create reservation",
+      error,
+    );
+
+    expect(response.status).toBe(500);
+    expect(response.headers.get("Retry-After")).toBeNull();
+    await expect(response.json()).resolves.toEqual({
+      message: "예약 요청을 처리하지 못했습니다.",
     });
   });
 });

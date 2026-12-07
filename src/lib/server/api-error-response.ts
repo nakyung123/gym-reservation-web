@@ -11,6 +11,47 @@ export function serverErrorResponse(
   return Response.json({ message: userMessage }, { status });
 }
 
+// 예약을 만드는 요청(예약 생성, 결제 준비)이 DB 연결을 기다리다 실패했을 때의 응답.
+// 마감(409 full)·중복(409 duplicate)·규칙 거절(422)과 구분되게 503 + status "busy" 로 준다.
+// 트랜잭션은 커밋되지 않았고, 같은 슬롯을 다시 눌러도 activeKey UNIQUE 잠금이 두 번째 예약을 막으므로
+// 다시 시도를 안내해도 안전하다. 화면은 자동으로 다시 보내지 않는다(몰림을 키운다).
+export const DATABASE_BUSY_MESSAGE =
+  "지금 예약 요청이 많아 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+export const DATABASE_BUSY_RETRY_AFTER_SECONDS = 5;
+
+// P2024: 보통 쿼리가 연결 풀에서 연결을 얻지 못함. P2028: 대화형 트랜잭션 시작·실행 시간 초과.
+// 2026-11-23 로컬 부하 측정에서 서버가 바쁠 때 나온 500 은 모두 P2028 이었다
+// (load-test/runs/2026-11-23-booking-stress.md). P2024 는 같은 연결 대기를 보통 쿼리에서 만난 경우다.
+export function isDatabaseBusyError(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    PRISMA_TIMEOUT_CODES.has(error.code)
+  );
+}
+
+// 바쁨 오류면 503 busy, 아니면 serverErrorResponse 와 같은 500 응답. 로그는 두 경우 모두 같은 형식으로 남긴다.
+export function serverErrorOrBusyResponse(
+  userMessage: string,
+  logContext: string,
+  error: unknown,
+): Response {
+  if (!isDatabaseBusyError(error)) {
+    return serverErrorResponse(userMessage, logContext, error);
+  }
+
+  console.error(logContext, toSafeErrorLogDetail(error));
+  return Response.json(
+    { status: "busy", message: DATABASE_BUSY_MESSAGE },
+    {
+      status: 503,
+      headers: {
+        "Retry-After": String(DATABASE_BUSY_RETRY_AFTER_SECONDS),
+        "Cache-Control": "no-store",
+      },
+    },
+  );
+}
+
 type SafeErrorLogDetail = {
   errorType: string;
   name?: string;

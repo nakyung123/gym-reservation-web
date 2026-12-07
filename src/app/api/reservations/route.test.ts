@@ -1,6 +1,8 @@
+import { Prisma } from "@prisma/client";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/reservations/route";
+import { gymRepository } from "@/lib/gym-repository-provider";
 import { updateAdminGym } from "@/lib/server/db-gym-admin-repository";
 import { createReservationInDb } from "@/lib/server/db-reservation-repository";
 import { prisma } from "@/lib/server/prisma-client";
@@ -853,5 +855,124 @@ describe("POST /api/reservations", () => {
 
     expect(response.status).toBe(500);
     expect(body.message).toBe("예약 요청을 처리하지 못했습니다.");
+  });
+
+  // 과부하: DB 연결을 기다리다 실패하면 마감·서버 오류와 구분되는 503 busy 로 다시 시도를 안내한다.
+  // Prisma 6.19.3 엔진 문장(2026-11-23 부하 측정의 500 원인 코드 P2028).
+  function busyError(code: "P2024" | "P2028", message: string) {
+    return new Prisma.PrismaClientKnownRequestError(message, {
+      code,
+      clientVersion: "6.19.3",
+    });
+  }
+
+  async function expectBusyResponse(response: Response) {
+    const body = (await response.json()) as {
+      status?: unknown;
+      message?: unknown;
+    };
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Retry-After")).toBe("5");
+    expect(body).toEqual({
+      status: "busy",
+      message:
+        "지금 예약 요청이 많아 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+    });
+    // 예약·잠금·슬롯 카운터 어느 것도 남지 않는다(다시 눌러도 안전).
+    expect(await prisma.reservation.count()).toBe(0);
+    expect(await prisma.reservationLock.count()).toBe(0);
+    expect(
+      await prisma.reservationSlot.count({
+        where: { reservedCount: { gt: 0 } },
+      }),
+    ).toBe(0);
+    expect(notifyReservationEvent).not.toHaveBeenCalled();
+  }
+
+  it("예약 트랜잭션이 시작 시간 초과(P2028)로 실패하면 503 busy 를 반환한다", async () => {
+    verifyIdToken.mockResolvedValue({ uid: "busy-tx-route-user" });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(prisma, "$transaction").mockRejectedValueOnce(
+      busyError(
+        "P2028",
+        "Transaction API error: Unable to start a transaction in the given time.",
+      ),
+    );
+
+    const response = await POST(
+      postRequest({
+        gymId: TEST_GYM.id,
+        sport: "배드민턴",
+        date: futureDate(),
+        time: "10:00",
+      }),
+    );
+
+    await expectBusyResponse(response);
+  });
+
+  it("중복 확인 조회가 연결 풀 대기 초과(P2024)로 실패하면 503 busy 를 반환한다", async () => {
+    verifyIdToken.mockResolvedValue({ uid: "busy-pool-route-user" });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(prisma.reservation, "findMany").mockRejectedValueOnce(
+      busyError(
+        "P2024",
+        "Timed out fetching a new connection from the connection pool. More info: http://pris.ly/d/connection-pool (Current connection pool timeout: 10, connection limit: 13)",
+      ),
+    );
+
+    const response = await POST(
+      postRequest({
+        gymId: TEST_GYM.id,
+        sport: "배드민턴",
+        date: futureDate(),
+        time: "10:00",
+      }),
+    );
+
+    await expectBusyResponse(response);
+  });
+
+  it("체육관 조회가 연결 풀 대기 초과(P2024)로 실패하면 503 busy 를 반환한다", async () => {
+    verifyIdToken.mockResolvedValue({ uid: "busy-gym-route-user" });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(gymRepository, "findById").mockRejectedValueOnce(
+      busyError(
+        "P2024",
+        "Timed out fetching a new connection from the connection pool. More info: http://pris.ly/d/connection-pool (Current connection pool timeout: 10, connection limit: 13)",
+      ),
+    );
+
+    const response = await POST(
+      postRequest({
+        gymId: TEST_GYM.id,
+        sport: "배드민턴",
+        date: futureDate(),
+        time: "10:00",
+      }),
+    );
+
+    await expectBusyResponse(response);
+  });
+
+  it("체육관 조회가 바쁨이 아닌 오류로 실패하면 지금처럼 500 을 반환한다", async () => {
+    verifyIdToken.mockResolvedValue({ uid: "gym-error-route-user" });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(gymRepository, "findById").mockRejectedValueOnce(
+      new Error("database offline"),
+    );
+
+    const response = await POST(
+      postRequest({
+        gymId: TEST_GYM.id,
+        sport: "배드민턴",
+        date: futureDate(),
+        time: "10:00",
+      }),
+    );
+    const body = (await response.json()) as { message?: unknown };
+
+    expect(response.status).toBe(500);
+    expect(body.message).toBe("체육관 정보를 불러오지 못했습니다.");
   });
 });
