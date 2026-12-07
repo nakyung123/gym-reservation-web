@@ -52,7 +52,10 @@ const created = new Counter("res_created");
 const full = new Counter("res_full");
 const duplicate = new Counter("res_duplicate");
 const rejected = new Counter("res_rejected");
+// 서버가 바쁨(503 + status busy, DB 연결 대기 실패). 예상한 응답이라 본문을 찍지 않는다.
+const busy = new Counter("res_busy");
 const unauthorized = new Counter("res_401");
+// busy 를 뺀 5xx.
 const serverError = new Counter("res_5xx");
 const connError = new Counter("res_conn_error");
 const other = new Counter("res_other");
@@ -121,6 +124,7 @@ export default function bookingStress() {
   else if (res.status === 409 && status === "full") full.add(1);
   else if (res.status === 409 && status === "duplicate") duplicate.add(1);
   else if (res.status === 422 && status === "rejected") rejected.add(1);
+  else if (res.status === 503 && status === "busy") busy.add(1);
   else {
     if (res.status === 401) unauthorized.add(1);
     else if (res.status >= 500) serverError.add(1);
