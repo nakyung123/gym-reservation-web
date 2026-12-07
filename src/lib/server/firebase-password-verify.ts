@@ -9,6 +9,10 @@ const SIGN_IN_ENDPOINT =
   "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword";
 const RESET_PASSWORD_ENDPOINT =
   "https://identitytoolkit.googleapis.com/v1/accounts:resetPassword";
+// Firebase 가 응답하지 않으면 로그인·아이디 찾기 요청이 함수 실행 한도까지 멈춘다. 이를 막는 시간 제한이다.
+// AbortSignal.timeout 은 응답 헤더와 본문 읽기를 모두 끊는다. 끊기면 reason "network" 로 돌려준다.
+// 5초는 잰 값이 아니라 추정이다.
+const FIREBASE_REST_TIMEOUT_MS = 5_000;
 
 export type VerifyPasswordResult =
   | { ok: true; uid: string }
@@ -37,6 +41,7 @@ export async function verifyPasswordResetOobCode(
       headers: { "Content-Type": "application/json" },
       // newPassword 미포함 = 검증 전용. 유효하면 { email, requestType: "PASSWORD_RESET" }.
       body: JSON.stringify({ oobCode }),
+      signal: AbortSignal.timeout(FIREBASE_REST_TIMEOUT_MS),
     });
   } catch {
     return { ok: false, reason: "network" };
@@ -72,6 +77,7 @@ export async function verifyEmailPassword(
       headers: { "Content-Type": "application/json" },
       // returnSecureToken=false: 세션 토큰은 필요 없고 비밀번호 검증만 한다.
       body: JSON.stringify({ email, password, returnSecureToken: false }),
+      signal: AbortSignal.timeout(FIREBASE_REST_TIMEOUT_MS),
     });
   } catch {
     return { ok: false, reason: "network" };

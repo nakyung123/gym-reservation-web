@@ -226,6 +226,32 @@ describe("/api/auth/naver/callback", () => {
     expect(await prisma.authHandoverTicket.findMany()).toHaveLength(0);
   });
 
+  it("네이버 요청이 시간 제한을 넘으면 다른 실패와 같이 ticket 없이 naver_api_failed로 redirect한다", async () => {
+    // provider 함수는 fetch 의 AbortSignal.timeout 이 끊으면 TimeoutError(DOMException)를 그대로 던진다.
+    const attempt = await createAttempt({ provider: "naver" });
+    const jar: CookieJar = new Map([["oauth_attempt_id", attempt.attemptId]]);
+    cookiesMock.mockResolvedValue(
+      makeCookieStore(jar) as unknown as Awaited<ReturnType<typeof cookies>>,
+    );
+    exchangeMock.mockRejectedValue(
+      new DOMException("The operation was aborted due to timeout", "TimeoutError"),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const res = await GET(
+      buildRequest({ code: "auth-code", state: attempt.state }),
+    );
+
+    expect(res.status).toBe(302);
+    const params = getRedirectParams(res);
+    expect(params.get("error")).toBe("naver_api_failed");
+    expect(params.get("error_description")).toBe("네이버 인증에 실패했습니다.");
+    expect(fetchUserMock).not.toHaveBeenCalled();
+    expect(await prisma.authHandoverTicket.findMany()).toHaveLength(0);
+    expect(jar.has("oauth_attempt_id")).toBe(false);
+    expect(jar.has("oauth_handover_nonce")).toBe(false);
+  });
+
   it("ticket 발급 DB 오류는 안전한 redirect로 처리하고 nonce cookie를 만들지 않는다", async () => {
     const attempt = await createAttempt({ provider: "naver" });
     const jar: CookieJar = new Map([["oauth_attempt_id", attempt.attemptId]]);
