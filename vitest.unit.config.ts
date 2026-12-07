@@ -71,6 +71,8 @@ export default defineConfig({
       // 로그인 외부 요청(카카오·네이버 OAuth)의 응답 해석과 시간 제한. fetch 대역, DB 무관.
       "src/lib/server/oauth/kakao-provider.test.ts",
       "src/lib/server/oauth/naver-provider.test.ts",
+      // 아이디 로그인·아이디 찾기의 Firebase REST 요청 시간 제한. fetch 대역, DB 무관.
+      "src/lib/server/firebase-password-verify.test.ts",
     ],
   },
   resolve: {

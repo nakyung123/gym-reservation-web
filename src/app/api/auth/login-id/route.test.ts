@@ -105,6 +105,25 @@ describe("POST /api/auth/login-id", () => {
     expect(createCustomToken).not.toHaveBeenCalled();
   });
 
+  it("Firebase 비밀번호 확인이 시간 제한을 넘으면(network) 502 와 다시 시도 안내를 준다", async () => {
+    // verifyEmailPassword 는 fetch 의 AbortSignal.timeout 이 끊으면 { ok: false, reason: "network" } 를 돌려준다.
+    await createProfile("auth-user-timeout", "logintime1");
+    getUser.mockResolvedValue({ uid: "auth-user-timeout", email: "t@example.com" });
+    verifyEmailPassword.mockResolvedValue({ ok: false, reason: "network" });
+
+    const response = await POST(
+      requestFor({ loginId: "logintime1", password: "Passw0rd!" }),
+    );
+    const body = (await response.json()) as { message?: string };
+
+    // 비밀번호 오류(401)로 보이지 않는다.
+    expect(response.status).toBe(502);
+    expect(body.message).toBe(
+      "로그인 처리 중 오류가 발생했습니다. 다시 시도해 주세요.",
+    );
+    expect(createCustomToken).not.toHaveBeenCalled();
+  });
+
   it("이메일이 없는 계정은 generic 401", async () => {
     await createProfile("auth-user-3", "loginnone1");
     getUser.mockResolvedValue({ uid: "auth-user-3", email: undefined });
