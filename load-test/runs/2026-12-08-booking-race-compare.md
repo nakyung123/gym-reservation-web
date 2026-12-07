@@ -62,7 +62,7 @@ await tx.reservationSlot.update({                                               
 | 코드 | e39acfb(`feat/race`, origin/dev b9355dd + 테스트 커밋) + `slot.mjs` 정원 인자(커밋 전). 임시 판은 그 위에 `reserveSlot` 변경 |
 | 앱 | Next.js 16.2.9 프로덕션 빌드(`next start -p 3100`), Prisma Client 6.19.3, `PAYMENT_PROVIDER=none` |
 | Node | v24.22.1 |
-| k6 | v1.8.2(grafana/k6 GitHub releases, SHA256 `c763b479...fdd0c2` 를 릴리스 checksums 파일과 대조해 일치) |
+| k6 | v1.8.2(grafana/k6 GitHub releases 의 `k6-v1.8.2-windows-amd64.zip`). SHA256 `c763b4796147bf796f3b7890b84a87a5042a010905db75097af1e61857fdd0c2` 가 릴리스 `k6-v1.8.2-checksums.txt` 의 값과 같음 |
 | DB | PostgreSQL 17.11 (Docker, 로컬 dev DB `gym_reservation_dev`, `max_connections` 100) |
 | 인증 | Firebase Auth 에뮬레이터(firebase-tools 15.37.0), firebase-admin 13.10.0, 사용자 토큰 200개 |
 | PC | Windows 10, 논리 프로세서 6개. k6·서버·DB·에뮬레이터가 모두 이 PC 에서 실행 |
