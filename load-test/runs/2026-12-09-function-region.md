@@ -56,7 +56,7 @@
 
 - ① 의 차이 180ms 를 서울 가장자리 ↔ `iad1` 왕복 1번으로 본다(추정).
 - 그렇게 보면 고치기 전 DB 몫 3,073ms 는 미국 ↔ 서울 왕복 약 17번이다. 고친 뒤 62ms 를 17로 나누면 왕복 1번에 약 3.6ms 다. 두 값이 서로 맞는다.
-- 코드로 센 슬롯 조회의 DB 쿼리는 4개다: 체육관 조회와 종목 조회(Prisma `include` 로 2개, 추정), 만료 선점 조회 1, 슬롯 조회 1(`src/lib/db-gym-repository.ts:18-21`, `db-reservation-repository.ts:252,300`). 나머지 약 13번의 왕복이 무엇인지(요청마다 DB 연결·TLS·인증을 새로 맺는지, pooler 나 Prisma 가 문장을 더 보내는지)는 **확인 안 함**. 로컬 DB 의 쿼리 로그로 SQL 을 세는 일은 이번에 하지 않았다.
+- 코드로 센 슬롯 조회의 DB 쿼리는 4개다: 체육관 조회와 종목 조회(Prisma `include` 로 2개, 추정), 만료 선점 조회 1, 슬롯 조회 1(`src/lib/db-gym-repository.ts:18-21`, `db-reservation-repository.ts:252,300`). 나머지 약 13번의 왕복은 아래 "왕복 17번의 정체" 절에서 로컬로 재현했다. `pgbouncer=true` 이면 Prisma 가 쿼리마다 BEGIN·DEALLOCATE ALL·COMMIT 을 더해 왕복이 17번이 된다.
 
 ### 확인한 것과 추정한 것
 
@@ -67,7 +67,7 @@
 
 추정한 것 (확인 안 함)
 - 고치기 전 DB 몫이 왕복 약 17번이라는 것. ① 의 차이를 왕복 1번으로 본 계산이다.
-- 쿼리 4개를 넘는 왕복의 정체.
+- 쿼리 4개를 넘는 왕복의 정체는 로컬 재현으로 설명했지만, 운영 주소에 `pgbouncer=true` 가 있는지는 주소를 열지 않아 확인하지 않았다(아래 절).
 - `/`·`/gyms` 의 고치기 전 1.6초가 서버에서 DB 를 읽는 부분 때문이라는 것. 첫 바이트가 빠르고 나머지가 늦게 왔다. 페이지 코드는 확인하지 않았다.
 
 ### 이 결과로 할 수 있는 말과 없는 말
@@ -329,4 +329,241 @@ gyms 27 20:57:05 200 0.015231 0.033425 0.066619 0.100416 icn1::icn1::xnlp5 MISS
 gyms 28 20:57:07 200 0.017583 0.043517 0.078947 0.108247 icn1::icn1::px6x6 MISS
 gyms 29 20:57:08 200 0.017828 0.036680 0.084856 0.118365 icn1::icn1::r54pf MISS
 gyms 30 20:57:10 200 0.013806 0.031758 0.070479 0.101036 icn1::icn1::9xblj MISS
+```
+
+## 왕복 17번의 정체 (로컬 재현, 2026-12-09 추가)
+
+### 결론
+
+- 슬롯 조회 1번이 DB 와 주고받는 왕복은, 연결 주소에 `pgbouncer=true` 가 있으면 **17번**, 없으면 4번이다(연결이 이미 열려 있을 때).
+- `pgbouncer=true` 이면 Prisma 가 트랜잭션 밖의 쿼리마다 `BEGIN` → `DEALLOCATE ALL` → 쿼리 → `COMMIT` 으로 감싼다. 쿼리 4개가 문장 13개, 왕복 17번이 된다.
+- 중계에 왕복 180ms 지연을 넣으면 연결이 열린 요청이 3,326~3,364ms 다. 운영에서 고치기 전 슬롯 조회의 첫 바이트 중앙값 3,329ms 와 같은 크기다.
+- 그래서 고치기 전의 약 3.07초는 "쿼리마다 감싸는 문장 때문에 늘어난 왕복 17번 × 미국↔서울 거리" 로 설명된다고 본다. 운영 주소에 `pgbouncer=true` 가 실제로 있는지는 주소를 열지 않아 **확인 안 함**이다. 다만 Supabase 의 Prisma 안내(https://supabase.com/docs/guides/database/prisma)가 transaction pooler 주소에 이 옵션을 붙이라고 하고, 측정값이 이 경우와 맞는다.
+- 요청마다 연결을 새로 맺지는 않는 것으로 본다. 새 연결이면 왕복이 22번(로컬, TLS 제외)으로 늘고 180ms 지연에서 4,298ms 다. 운영 30회 중 이 크기는 최대값 1건(4,464ms)뿐이고 나머지는 3.2~3.5초였다(추정).
+
+### 방법
+
+- 로컬 Docker dev DB(`gym_reservation_dev`, PostgreSQL 17.11), Prisma Client 6.19.3, Node v24.22.1. 주소는 원래 폴더의 `.env.local` 을 이름으로만 넘겼다(호스트 localhost, DB 이름만 확인).
+- Prisma 와 DB 사이에 Node TCP 중계를 두고, "클라이언트가 보냄 → 서버가 답함" 으로 방향이 바뀐 횟수를 왕복 1번으로 셌다. TCP 연결 맺기(SYN)와 TLS 는 세지 않는다(로컬 DB 는 TLS 없음).
+- 쿼리는 슬롯 조회 경로의 Prisma 호출 3개를 그대로 옮겼다(`src/lib/db-gym-repository.ts:18-21`, `src/lib/server/db-reservation-repository.ts:252,300`). 앱 서버를 띄우지 않았다. 앱의 Prisma 설정(`src/lib/server/prisma-client.ts`)은 로그 수준만 정하므로 쿼리 모양은 같다고 본다.
+- 같은 Prisma 클라이언트로 4번 연달아 불렀다. 1번째는 새 연결을 포함한다. 주소에 `pgbouncer=true` 를 붙인 경우와 뺀 경우, 지연 0ms 와 한 방향 90ms(왕복 180ms, 위 "나눠 본 시간" 의 ① 차이) 두 가지.
+
+### 결과
+
+| `pgbouncer` | 지연(왕복) | 요청 | 왕복 | 새 연결 | Prisma 로그 문장 | 시간 |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| 없음 | 0 | 1번째 | 12 | 1 | 4 | 57ms |
+| 없음 | 0 | 2~4번째 | 4 | 0 | 4 | 4~5ms |
+| `true` | 0 | 1번째 | 22 | 1 | 13 | 47ms |
+| `true` | 0 | 2~4번째 | 17 | 0 | 13 | 10ms |
+| `true` | 180ms | 1번째 | 22 | 1 | 13 | 4,298ms |
+| `true` | 180ms | 2~4번째 | 17 | 0 | 13 | 3,326 / 3,328 / 3,364ms |
+| 없음 | 180ms | 1번째 | 12 | 1 | 4 | 2,344ms |
+| 없음 | 180ms | 2~4번째 | 4 | 0 | 4 | 777 / 771 / 780ms |
+
+`pgbouncer=true` 일 때 요청 하나의 Prisma 로그 문장(13개):
+
+```text
+BEGIN
+DEALLOCATE ALL
+SELECT "public"."gyms" ...
+SELECT "public"."gym_sports" ...
+COMMIT
+BEGIN
+DEALLOCATE ALL
+SELECT "public"."payments" ...
+COMMIT
+BEGIN
+DEALLOCATE ALL
+SELECT "public"."reservation_slots" ...
+COMMIT
+```
+
+### 확인한 것과 추정한 것 (이 절)
+
+확인한 것
+- 로컬에서 `pgbouncer=true` 일 때 슬롯 조회 쿼리 3호출이 왕복 17번, 문장 13개다. 없을 때는 왕복 4번, 문장 4개다.
+- 왕복 180ms 를 넣으면 17번 쪽이 3.33~3.36초다.
+
+추정한 것 (확인 안 함)
+- 운영 주소에 `pgbouncer=true` 가 있다는 것(주소를 열지 않음). 운영 pooler(Supavisor)가 로컬 Postgres 와 같은 왕복으로 답한다는 것.
+- 운영 함수가 요청마다 연결을 새로 맺지 않는다는 것(운영 시간 분포로 본 추정).
+- 예약 생성·결제 준비의 왕복 수는 이번에 다시 세지 않았다. 대화형 트랜잭션 안에서도 같은 감싸기가 생기는지는 모른다.
+
+### 남은 후보 (이번에 하지 않음)
+
+- 함수가 서울로 옮겨져 지금은 왕복 17번이 약 62ms 다(위 표). 줄일 필요가 있는지는 몰릴 때 측정에서 판단한다.
+- 줄이는 길은 `pgbouncer=true` 없이 prepared statement 를 쓸 수 있는 연결 방식을 찾는 것이다(예: pooler 의 prepared statement 지원, session 모드). Prisma·Supabase 문서로 확인하지 않았다. 연결 설정은 운영 환경 변수라 바꾸려면 따로 계획과 승인이 필요하다.
+
+### 측정 스크립트와 출력 원본
+
+스크립트(스크래치 폴더에서 실행, 저장소에 두지 않음):
+
+```js
+// 슬롯 조회(GET /api/reservation-slots)가 DB 와 주고받는 왕복 수를 센다.
+// Prisma 와 Postgres 사이에 TCP 중계를 두고, "클라이언트가 보냄 → 서버가 답함" 으로 방향이 바뀐 횟수를 왕복 1번으로 센다.
+// 중계에 한 방향 지연(DELAY_MS)을 넣으면 먼 DB 를 흉내 낸다.
+//
+// 사용(작업 폴더에서, DB 주소는 dotenv 로 이름만 넘김. 주소 값은 출력하지 않는다):
+//   dotenv -e <.env.local> -- node <이 파일> <작업 폴더> <pgbouncer 0|1> <DELAY_MS> <반복 수>
+//
+// 쿼리는 src 의 슬롯 조회 경로를 그대로 옮겼다:
+//   src/lib/db-gym-repository.ts:18-21            gym.findFirst + include sports
+//   src/lib/server/db-reservation-repository.ts:252 payment.findMany (만료 선점 조회, limit 50)
+//   src/lib/server/db-reservation-repository.ts:300 reservationSlot.findMany
+import net from "node:net";
+import { createRequire } from "node:module";
+
+const [workdir, pgbouncerArg, delayArg, repeatArg] = process.argv.slice(2);
+const require = createRequire(`${workdir}/package.json`);
+const { PrismaClient } = require("@prisma/client");
+
+const PGBOUNCER = pgbouncerArg === "1";
+const DELAY_MS = Number(delayArg ?? 0);
+const REPEAT = Number(repeatArg ?? 4);
+
+const upstream = new URL(process.env.DATABASE_URL);
+const UP_HOST = upstream.hostname;
+const UP_PORT = Number(upstream.port || 5432);
+
+// ── 중계 ──────────────────────────────────────────────
+const counters = { connections: 0, roundTrips: 0 };
+const later = (fn) => (DELAY_MS > 0 ? setTimeout(fn, DELAY_MS) : fn());
+
+const server = net.createServer((client) => {
+  counters.connections += 1;
+  const up = net.connect(UP_PORT, UP_HOST);
+  let last = null; // "c" 클라이언트가 마지막으로 보냄, "s" 서버가 마지막으로 보냄
+  client.on("data", (buf) => {
+    last = "c";
+    later(() => up.write(buf));
+  });
+  up.on("data", (buf) => {
+    if (last === "c") counters.roundTrips += 1;
+    last = "s";
+    later(() => client.write(buf));
+  });
+  const close = () => { client.destroy(); up.destroy(); };
+  client.on("error", close); up.on("error", close);
+  client.on("close", close); up.on("close", close);
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const proxyPort = server.address().port;
+
+const viaProxy = new URL(upstream.href);
+viaProxy.hostname = "127.0.0.1";
+viaProxy.port = String(proxyPort);
+if (PGBOUNCER) viaProxy.searchParams.set("pgbouncer", "true");
+
+// ── Prisma ────────────────────────────────────────────
+const prisma = new PrismaClient({
+  datasources: { db: { url: viaProxy.href } },
+  log: [{ emit: "event", level: "query" }],
+});
+let statements = [];
+prisma.$on("query", (e) => statements.push(e.query.replace(/\s+/g, " ").slice(0, 70)));
+
+const gymId = "jongno-culture-sports-center";
+const sport = "농구";
+const date = "2026-12-21";
+
+async function slotRead() {
+  const now = new Date();
+  const gym = await prisma.gym.findFirst({
+    where: { id: gymId, isActive: true },
+    include: { sports: true },
+  });
+  if (!gym) throw new Error("체육관이 없습니다(dev DB seed 확인)");
+  await prisma.payment.findMany({
+    where: { status: "pending", expiresAt: { lte: now }, gymId, sport, date: { in: [date] } },
+    orderBy: { expiresAt: "asc" },
+    take: 50,
+    select: { id: true },
+  });
+  await prisma.reservationSlot.findMany({ where: { gymId, sport, date } });
+}
+
+console.log(`pgbouncer=${PGBOUNCER} 지연(한 방향)=${DELAY_MS}ms`);
+for (let i = 1; i <= REPEAT; i += 1) {
+  const before = { ...counters };
+  statements = [];
+  const t0 = performance.now();
+  await slotRead();
+  const ms = Math.round(performance.now() - t0);
+  console.log(
+    `요청 ${i}: 왕복 ${counters.roundTrips - before.roundTrips}, 새 연결 ${counters.connections - before.connections}, ` +
+      `Prisma 로그 문장 ${statements.length}, ${ms}ms`,
+  );
+  if (i === 1 || i === 2) for (const s of statements) console.log(`    ${s}`);
+}
+await prisma.$disconnect();
+server.close();
+```
+
+지연 0ms:
+
+```text
+pgbouncer=false 지연(한 방향)=0ms
+요청 1: 왕복 12, 새 연결 1, Prisma 로그 문장 4, 57ms
+    SELECT "public"."gyms"."id", "public"."gyms"."name", "public"."gyms"."
+    SELECT "public"."gym_sports"."gym_id", "public"."gym_sports"."sport" F
+    SELECT "public"."payments"."id" FROM "public"."payments" WHERE ("publi
+    SELECT "public"."reservation_slots"."gym_id", "public"."reservation_sl
+요청 2: 왕복 4, 새 연결 0, Prisma 로그 문장 4, 5ms
+    SELECT "public"."gyms"."id", "public"."gyms"."name", "public"."gyms"."
+    SELECT "public"."gym_sports"."gym_id", "public"."gym_sports"."sport" F
+    SELECT "public"."payments"."id" FROM "public"."payments" WHERE ("publi
+    SELECT "public"."reservation_slots"."gym_id", "public"."reservation_sl
+요청 3: 왕복 4, 새 연결 0, Prisma 로그 문장 4, 4ms
+요청 4: 왕복 4, 새 연결 0, Prisma 로그 문장 4, 4ms
+
+pgbouncer=true 지연(한 방향)=0ms
+요청 1: 왕복 22, 새 연결 1, Prisma 로그 문장 13, 47ms
+    BEGIN
+    DEALLOCATE ALL
+    SELECT "public"."gyms"."id", "public"."gyms"."name", "public"."gyms"."
+    SELECT "public"."gym_sports"."gym_id", "public"."gym_sports"."sport" F
+    COMMIT
+    BEGIN
+    DEALLOCATE ALL
+    SELECT "public"."payments"."id" FROM "public"."payments" WHERE ("publi
+    COMMIT
+    BEGIN
+    DEALLOCATE ALL
+    SELECT "public"."reservation_slots"."gym_id", "public"."reservation_sl
+    COMMIT
+요청 2: 왕복 17, 새 연결 0, Prisma 로그 문장 13, 10ms
+    BEGIN
+    DEALLOCATE ALL
+    SELECT "public"."gyms"."id", "public"."gyms"."name", "public"."gyms"."
+    SELECT "public"."gym_sports"."gym_id", "public"."gym_sports"."sport" F
+    COMMIT
+    BEGIN
+    DEALLOCATE ALL
+    SELECT "public"."payments"."id" FROM "public"."payments" WHERE ("publi
+    COMMIT
+    BEGIN
+    DEALLOCATE ALL
+    SELECT "public"."reservation_slots"."gym_id", "public"."reservation_sl
+    COMMIT
+요청 3: 왕복 17, 새 연결 0, Prisma 로그 문장 13, 10ms
+요청 4: 왕복 17, 새 연결 0, Prisma 로그 문장 13, 10ms
+
+```
+
+지연 한 방향 90ms(문장 목록 줄은 뺌):
+
+```text
+pgbouncer=true 지연(한 방향)=90ms
+요청 1: 왕복 22, 새 연결 1, Prisma 로그 문장 13, 4298ms
+요청 2: 왕복 17, 새 연결 0, Prisma 로그 문장 13, 3326ms
+요청 3: 왕복 17, 새 연결 0, Prisma 로그 문장 13, 3328ms
+요청 4: 왕복 17, 새 연결 0, Prisma 로그 문장 13, 3364ms
+
+pgbouncer=false 지연(한 방향)=90ms
+요청 1: 왕복 12, 새 연결 1, Prisma 로그 문장 4, 2344ms
+요청 2: 왕복 4, 새 연결 0, Prisma 로그 문장 4, 777ms
+요청 3: 왕복 4, 새 연결 0, Prisma 로그 문장 4, 771ms
+요청 4: 왕복 4, 새 연결 0, Prisma 로그 문장 4, 780ms
+
 ```
