@@ -75,6 +75,9 @@ export default defineConfig({
       "src/lib/server/firebase-password-verify.test.ts",
       // 화면용 체육관 읽기 캐시: provider 경유·태그/만료 옵션·만료 실패 격리. next/cache·provider 모킹, DB 무관.
       "src/lib/server/cached-gym-repository.test.ts",
+      // 오류 수집(Sentry): 개인정보 지우기, DSN 없으면 꺼짐·응답 뒤 전송. Sentry SDK 대역, 네트워크 무관.
+      "src/lib/server/sentry-options.test.ts",
+      "src/lib/server/error-reporting.test.ts",
       // 관리자 슬롯 관리 화면 회귀: 조회·행 저장·일괄 적용·충돌·늦은 응답 무시. API client 모킹, jsdom.
       "src/components/admin/admin-reservation-slots-form.test.tsx",
     ],

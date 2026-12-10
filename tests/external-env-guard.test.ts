@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // 외부 서비스를 부르는 값을 새로 쓰기 시작하면 두 곳에 함께 더한다.
 const EXTERNAL_SERVICE_ENV_KEYS = [
   "SLACK_WEBHOOK_URL",
+  "SENTRY_DSN",
   "PAYMENT_PROVIDER",
   "TOSS_SECRET_KEY",
   "TOSS_CLIENT_KEY",

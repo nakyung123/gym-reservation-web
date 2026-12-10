@@ -1,5 +1,6 @@
 import { reconcilePayments } from "@/lib/server/db-payment-repository";
 import { safeEqualToken } from "@/lib/server/oauth/oauth-state";
+import { reportServerError } from "@/lib/server/error-reporting";
 
 export const dynamic = "force-dynamic";
 // reconcilePayments의 처리 시간 한도(240초)보다 길게 둔다. PG 호출이 많아도 중간에 잘리지 않게 한다.
@@ -24,6 +25,13 @@ export async function GET(request: Request): Promise<Response> {
 
   try {
     const summary = await reconcilePayments();
+    if (summary.errors > 0) {
+      // 건별 실패는 reconcilePayments가 stderr에 남겼다. 운영자가 알도록 건수만 한 번 보낸다.
+      reportServerError(
+        new Error(`결제 정리 중 ${summary.errors}건 실패`),
+        "cron payment-reconcile",
+      );
+    }
     // 처리 중 오류가 있으면 성공으로 덮지 않는다(Vercel cron 로그에서 실패로 보이게).
     return Response.json(
       { ok: summary.errors === 0, summary },
@@ -33,6 +41,7 @@ export async function GET(request: Request): Promise<Response> {
     console.error("[cron payment-reconcile] failed", {
       name: error instanceof Error ? error.name : typeof error,
     });
+    reportServerError(error, "cron payment-reconcile");
     return Response.json(
       { ok: false, message: "결제 정리 작업에 실패했습니다." },
       { status: 500 },

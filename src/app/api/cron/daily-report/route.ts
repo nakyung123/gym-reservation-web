@@ -1,6 +1,7 @@
 import { buildDailyReport } from "@/lib/server/daily-report";
 import { notifySlack } from "@/lib/server/notify-slack";
 import { safeEqualToken } from "@/lib/server/oauth/oauth-state";
+import { reportServerError } from "@/lib/server/error-reporting";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,7 @@ export async function GET(request: Request): Promise<Response> {
     return Response.json({ ok: true, date: data.yesterdayKstDate });
   } catch (error) {
     console.error("[cron daily-report] failed", error);
+    reportServerError(error, "cron daily-report");
     return Response.json(
       { ok: false, message: "일일 리포트 전송에 실패했습니다." },
       { status: 500 },

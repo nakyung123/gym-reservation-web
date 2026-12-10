@@ -11,6 +11,8 @@ dotenv.config({ path: ".env.test.local", override: true });
 // 값이 필요한 테스트는 vi.stubEnv 로 직접 넣는다. tests/external-env-guard.test.ts 가 이 동작을 검사한다.
 const EXTERNAL_SERVICE_ENV_KEYS = [
   "SLACK_WEBHOOK_URL",
+  // 오류 수집(Sentry). 남아 있으면 테스트의 서버 오류가 실제 Sentry로 간다.
+  "SENTRY_DSN",
   "PAYMENT_PROVIDER",
   "TOSS_SECRET_KEY",
   "TOSS_CLIENT_KEY",
