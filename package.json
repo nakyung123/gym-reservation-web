@@ -20,6 +20,7 @@
     "test": "dotenv -e .env.test.local -v PRISMA_ENV=test -- vitest run",
     "test:watch": "dotenv -e .env.test.local -v PRISMA_ENV=test -- vitest",
     "test:unit": "vitest run --config vitest.unit.config.ts",
+    "test:e2e": "playwright test",
     "db:test:migrate": "dotenv -e .env.test.local -v PRISMA_ENV=test -- prisma migrate deploy",
     "admin:grant-claim": "dotenv -e .env.local -- node scripts/grant-admin-claim.mjs"
   },
@@ -30,6 +31,7 @@
     "@tosspayments/tosspayments-sdk": "2.10.0",
     "firebase": "^12.12.1",
     "googleapis": "^173.0.0",
+    "jsqr": "^1.4.0",
     "next": "16.2.9",
     "next-intl": "^4.13.0",
     "qrcode.react": "^4.2.0",
@@ -40,6 +42,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4",
     "@testing-library/react": "^16.3.2",
     "@types/node": "^20",

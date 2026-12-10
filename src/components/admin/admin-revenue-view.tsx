@@ -280,12 +280,12 @@ export function AdminRevenueView() {
               <SummaryCard
                 label={`매출 · ${REVENUE_BASIS_LABEL.expected}`}
                 value={formatGymPrice(summary.revenue.expected)}
-                sub={`${reservationStatusLabel.reserved} + ${reservationStatusLabel.used}`}
+                sub={`${reservationStatusLabel.reserved} + ${reservationStatusLabel.used} + ${reservationStatusLabel.no_show}`}
               />
               <SummaryCard
                 label="예약 건수"
                 value={`${summary.counts.total}건`}
-                sub={`${reservationStatusLabel.reserved} ${summary.counts.reserved} · ${reservationStatusLabel.used} ${summary.counts.used} · ${reservationStatusLabel.cancelled} ${summary.counts.cancelled}`}
+                sub={`${reservationStatusLabel.reserved} ${summary.counts.reserved} · ${reservationStatusLabel.used} ${summary.counts.used} · ${reservationStatusLabel.no_show} ${summary.counts.no_show} · ${reservationStatusLabel.cancelled} ${summary.counts.cancelled}`}
               />
             </div>
           </>

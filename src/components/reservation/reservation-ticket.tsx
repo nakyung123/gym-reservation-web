@@ -7,6 +7,7 @@ export const reservationStatusLabel: Record<Reservation["status"], string> = {
   reserved: "예약 완료",
   cancelled: "예약 취소",
   used: "이용 완료",
+  no_show: "미이용",
 };
 
 // 예약번호 표시값 = 예약일(YYMMDD) + 예약 id 파생 4자리(표시용 안정값).
@@ -28,6 +29,8 @@ export const reservationStatusBadgeStyles: Record<
   reserved: "bg-accent-tint text-accent-strong",
   cancelled: "bg-error/10 text-error",
   used: "bg-surface-2 text-muted",
+  // 미이용(노쇼)은 경고색으로 구분한다.
+  no_show: "bg-warning/10 text-warning",
 };
 
 // 현재 시설 목록에 없는 예약의 표시용 이름은 호출 측에서 번역해 넘긴다

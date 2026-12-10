@@ -39,7 +39,7 @@ export const FAQ_TOOLS: Anthropic.Tool[] = [
       properties: {
         status: {
           type: "string",
-          enum: ["reserved", "cancelled", "used"],
+          enum: ["reserved", "cancelled", "used", "no_show"],
           description:
             "특정 상태만 보려면 지정한다. 생략하면 최근 예약을 상태 구분 없이 가져온다. 보통 'reserved'로 다가오는 예약을 본다.",
         },
