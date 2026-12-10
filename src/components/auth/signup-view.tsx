@@ -454,7 +454,7 @@ export function SignupView() {
           {/* 캐릭터 이미지 250 x 250 */}
           <div className="mx-auto mt-10 flex h-[250px] w-[250px] items-center justify-center">
             <Image
-              src="/signup-character.png"
+              src="/signup-character.webp"
               alt="서울체육예약 캐릭터"
               width={250}
               height={250}

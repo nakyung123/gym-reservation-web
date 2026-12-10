@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { VocWriteForm } from "@/components/voc/voc-write-form";
-import { gymRepository } from "@/lib/gym-repository-provider";
+import { cachedGymRepository } from "@/lib/server/cached-gym-repository";
 
 export const metadata: Metadata = {
   title: "문의 등록 — 서울체육예약",
@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 // 공개 문의 게시판 글쓰기 페이지. 체육관 선택지는 서버에서 시설 목록을 받아 폼에 넘긴다.
 export default async function VocWritePage() {
-  const gyms = await gymRepository.list();
+  const gyms = await cachedGymRepository.list();
 
   return (
     <main className="mx-auto w-full max-w-[1440px] px-5 pt-10 pb-[140px] sm:px-8 sm:pt-12">

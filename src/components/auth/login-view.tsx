@@ -230,7 +230,7 @@ export function LoginView() {
         {/* 캐릭터 이미지 160 x 159.5 */}
         <div className="mx-auto flex h-[159.5px] w-40 items-center justify-center">
           <Image
-            src="/login-character.png"
+            src="/login-character.webp"
             alt="서울체육예약 캐릭터"
             width={160}
             height={160}

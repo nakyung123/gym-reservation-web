@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
 import { ReservationForm } from "@/components/reservation/reservation-form";
-import { gymRepository } from "@/lib/gym-repository-provider";
+import { cachedGymRepository } from "@/lib/server/cached-gym-repository";
 import { getPublicPaymentConfig } from "@/lib/server/payment/payment-config";
 
 type ReservePageProps = {
@@ -12,14 +12,14 @@ type ReservePageProps = {
 };
 
 export async function generateStaticParams() {
-  const gyms = await gymRepository.list();
+  const gyms = await cachedGymRepository.list();
 
   return gyms.map((gym) => ({ gymId: gym.id }));
 }
 
 export default async function ReservePage({ params }: ReservePageProps) {
   const { gymId } = await params;
-  const gym = await gymRepository.findById(gymId);
+  const gym = await cachedGymRepository.findById(gymId);
 
   if (!gym) {
     notFound();

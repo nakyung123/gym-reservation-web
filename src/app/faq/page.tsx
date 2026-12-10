@@ -6,7 +6,7 @@ import { SearchBar } from "@/components/home/search-bar";
 import { VocBoard } from "@/components/voc/voc-board";
 import { getFaqKnowledge } from "@/lib/server/faq-knowledge";
 import { listVocPosts } from "@/lib/server/db-voc-repository";
-import { gymRepository } from "@/lib/gym-repository-provider";
+import { cachedGymRepository } from "@/lib/server/cached-gym-repository";
 
 // 문의·FAQ = FAQ 지식 SSOT(faq-knowledge.ts)를 아코디언 FAQ로 보여준다.
 //  - 상단 카테고리 탭(가입·계정/예약·취소/결제·환불/문의) — 활성 네이비 밑줄.
@@ -132,7 +132,7 @@ export default async function FaqPage({
   const voc = isSupport
     ? await listVocPosts({ page: requestedPage })
     : { posts: [], total: 0 };
-  const vocGyms = isSupport ? await gymRepository.list() : [];
+  const vocGyms = isSupport ? await cachedGymRepository.list() : [];
   const paginationLabels = {
     pagination: tCommon("pagination"),
     firstPage: tCommon("firstPage"),

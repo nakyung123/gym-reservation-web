@@ -1,11 +1,14 @@
 // 라우트 전환·초기 로딩 시 자동으로 노출되는 전역 로딩 화면(App Router Suspense fallback).
-// fixed inset-0 오버레이로 화면 전체를 덮어 상단 네비/푸터를 가리고(로딩 중 잡요소 숨김),
-// 중앙의 카드 안에서 두 원(빨강 + 브랜드 네이비)이 각자 좌↔우로 움직이며 자리를 맞바꾼다.
+//
+// 헤더·푸터는 그대로 두고 본문 자리만 채운다. 예전에는 fixed 오버레이로 화면 전체(헤더 포함)를
+// 덮었는데, 0.1~0.2초면 끝나는 이동에도 사이트를 처음부터 다시 여는 것처럼 보여 체감 속도를 떨어뜨렸다.
+// 또 300ms 동안은 투명하게 두어(animate-loading-reveal) 빠른 이동에서는 아예 보이지 않게 한다.
+// 카드 안에서 두 원(빨강 + 브랜드 네이비)이 각자 좌↔우로 움직이며 자리를 맞바꾸는 디자인은 그대로다.
 
 export default function Loading() {
   return (
     <div
-      className="fixed inset-0 z-[60] grid place-items-center bg-background px-5"
+      className="grid flex-1 animate-loading-reveal place-items-center bg-background px-5 py-24"
       role="status"
       aria-live="polite"
     >

@@ -266,7 +266,7 @@ export function HomeEvents() {
         <div className="relative isolate shrink-0 overflow-hidden rounded-2xl px-8 py-10 text-white sm:px-10 sm:py-12 xl:absolute xl:left-[calc(50%_-_50vw)] xl:top-0 xl:h-[750px] xl:w-[762px] xl:rounded-l-none xl:rounded-r-[40px] xl:py-[72px] xl:pl-[calc((100vw_-_min(100vw,1440px))/2_+_32px)] xl:pr-0">
           {/* 배경 이미지(events-panel) + 전체 균일한 옅은 네이비 오버레이(텍스트 가독성) */}
           <Image
-            src="/events-panel.png"
+            src="/events-panel.webp"
             alt=""
             aria-hidden="true"
             fill

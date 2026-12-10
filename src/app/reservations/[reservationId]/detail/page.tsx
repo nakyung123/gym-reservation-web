@@ -1,5 +1,5 @@
 import { ReservationReceiptView } from "@/components/reservation/reservation-receipt-view";
-import { gymRepository } from "@/lib/gym-repository-provider";
+import { cachedGymRepository } from "@/lib/server/cached-gym-repository";
 
 type ReservationReceiptPageProps = {
   params: Promise<{
@@ -13,7 +13,7 @@ export default async function ReservationReceiptPage({
   params,
 }: ReservationReceiptPageProps) {
   const { reservationId } = await params;
-  const gyms = await gymRepository.list();
+  const gyms = await cachedGymRepository.list();
 
   return (
     <main className="mx-auto w-full max-w-[1440px] px-5 py-10 text-slate-900 sm:px-8 sm:py-12">
