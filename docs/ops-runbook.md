@@ -199,6 +199,7 @@ ORDER BY tablename, policyname;
 | `oauth-*` | 카카오/네이버 start·token·finalize·callback | 각 route 코드 확인 |
 | `checkin-token:uid` | `GET /api/reservations/[reservationId]/checkin-token` (사용자 QR 30초 갱신) | 20회 / 60초 |
 | `admin-checkin:ip` | `POST /api/admin/checkin` (현장 스캔·6자리 코드 대입 방어) | 120회 / 60초 |
+| `payment-webhook:ip` | `/api/payments/webhook` (토스 결제 상태 웹훅) | 120회 / 60초 |
 
 > 한도 수치는 각 route 코드가 SSOT다. 운영 한도를 조정하려면 코드를 바꾸고 배포해야 한다(런타임 변경 불가).
 
@@ -284,6 +285,7 @@ $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create
 - [ ] 위 운영 env가 Vercel에 모두 등록(특히 빌드 가드 3종 + Postgres 2종).
 - [ ] 운영 도메인이 Firebase Authentication **승인 도메인**에 등록.
 - [ ] 카카오/네이버 콘솔의 redirect URI가 운영 도메인과 일치.
+- [ ] (결제 모드 `toss`라면) 토스 개발자센터 → 웹훅에 `https://<운영 도메인>/api/payments/webhook` 를 `PAYMENT_STATUS_CHANGED` 로 등록. 서명이 없는 이벤트라 본문은 신호로만 쓰고, 서버가 orderId로 토스에 다시 조회해 판단한다. 웹훅이 없어도 매일 결제 정리 cron이 같은 일을 하지만, 웹훅이 있으면 결제창 이탈·멈춘 승인·환불 대기가 수 분 안에 정리된다.
 - [ ] (App Check 도입했다면) §2 enforce 전 점검 완료.
 - [ ] 새 마이그레이션이 있으면 운영 DB 적용(§7) + RLS 누락 점검(§3-(2)).
 
