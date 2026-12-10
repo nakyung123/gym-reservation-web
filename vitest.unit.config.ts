@@ -78,6 +78,9 @@ export default defineConfig({
       // 현장 QR 체크인: 토큰 서명·만료·코드 대조(키는 stubEnv), 체크인 구간(KST)·형식 검사. DB 무관.
       "src/lib/server/checkin-token.test.ts",
       "src/lib/checkin-rules.test.ts",
+      // 오류 수집(Sentry): 개인정보 지우기, DSN 없으면 꺼짐·응답 뒤 전송. Sentry SDK 대역, 네트워크 무관.
+      "src/lib/server/sentry-options.test.ts",
+      "src/lib/server/error-reporting.test.ts",
       // 관리자 슬롯 관리 화면 회귀: 조회·행 저장·일괄 적용·충돌·늦은 응답 무시. API client 모킹, jsdom.
       "src/components/admin/admin-reservation-slots-form.test.tsx",
       // 고객 메일: Resend 호출(fetch 대역)·메일 내용·발송 흐름(Firebase·DB·발송기 대역). DB 무관.

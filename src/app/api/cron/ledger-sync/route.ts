@@ -1,5 +1,6 @@
 import { syncReservationLedger } from "@/lib/server/sheets-ledger";
 import { safeEqualToken } from "@/lib/server/oauth/oauth-state";
+import { reportServerError } from "@/lib/server/error-reporting";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,7 @@ export async function GET(request: Request): Promise<Response> {
     return Response.json({ ok: true, ...result });
   } catch (error) {
     console.error("[cron ledger-sync] failed", error);
+    reportServerError(error, "cron ledger-sync");
     return Response.json(
       { ok: false, message: "예약 원장 동기화에 실패했습니다." },
       { status: 500 },

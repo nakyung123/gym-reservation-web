@@ -1,5 +1,6 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
+import { reportServerError } from "@/lib/server/error-reporting";
 
 export function serverErrorResponse(
   userMessage: string,
@@ -8,6 +9,8 @@ export function serverErrorResponse(
   status = 500,
 ): Response {
   console.error(logContext, toSafeErrorLogDetail(error));
+  // 5xx만 Sentry로 보낸다(이 함수는 4xx에도 쓰일 수 있다).
+  if (status >= 500) reportServerError(error, logContext);
   return Response.json({ message: userMessage }, { status });
 }
 
@@ -40,6 +43,7 @@ export function serverErrorOrBusyResponse(
   }
 
   console.error(logContext, toSafeErrorLogDetail(error));
+  reportServerError(error, logContext);
   return Response.json(
     { status: "busy", message: DATABASE_BUSY_MESSAGE },
     {

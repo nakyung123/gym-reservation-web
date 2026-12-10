@@ -14,6 +14,8 @@ const EXTERNAL_SERVICE_ENV_KEYS = [
   // 고객 메일(Resend). 남아 있으면 예약 테스트가 실제 메일을 보낸다.
   "RESEND_API_KEY",
   "EMAIL_REDIRECT_TO",
+  // 오류 수집(Sentry). 남아 있으면 테스트의 서버 오류가 실제 Sentry로 간다.
+  "SENTRY_DSN",
   "PAYMENT_PROVIDER",
   "TOSS_SECRET_KEY",
   "TOSS_CLIENT_KEY",
