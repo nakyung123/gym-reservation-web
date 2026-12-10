@@ -1549,7 +1549,7 @@ describe("markReservationUsedInDb", () => {
       expect(result.status).toBe("not-usable");
       expect(result.reservation?.status).toBe("cancelled");
       expect(result.message).toBe(
-        "예약 완료 상태의 예약만 이용 완료 처리할 수 있습니다.",
+        "예약 완료·미이용 상태의 예약만 이용 완료 처리할 수 있습니다.",
       );
       expect(deleteMany).not.toHaveBeenCalled();
     } finally {
