@@ -3,6 +3,7 @@ import {
   handlePaymentWebhook,
   type PaymentWebhookOutcome,
 } from "@/lib/server/db-payment-repository";
+import { reportServerError } from "@/lib/server/error-reporting";
 import { getPaymentMode } from "@/lib/server/payment/payment-config";
 import {
   checkRateLimit,
@@ -87,6 +88,7 @@ export async function POST(request: NextRequest) {
       orderId,
       name: error instanceof Error ? error.name : typeof error,
     });
+    reportServerError(error, "payment webhook");
     outcome = "error";
   }
 
