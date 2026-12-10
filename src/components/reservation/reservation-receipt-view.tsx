@@ -17,6 +17,10 @@ import {
 } from "@/lib/firebase-auth-session";
 import { formatGymPrice } from "@/lib/gym-utils";
 import { PAYMENT_METHOD_LABELS } from "@/lib/domain-constants";
+import {
+  RESERVATION_PAYMENT_STATUS_LABELS,
+  type ReservationPayment,
+} from "@/lib/payment";
 import { CollapsibleSection } from "@/components/ui/collapsible-section";
 import {
   fetchUserReservation,
@@ -49,6 +53,7 @@ type ReceiptFetchState =
       reservation: Reservation;
       detail: UserReservationDetail;
       gym: Gym | null;
+      payment: ReservationPayment | null;
       profile: UserProfile | null;
     }
   | {
@@ -195,6 +200,7 @@ export function ReservationReceiptView({
         reservation: reservationResult.reservation,
         detail: reservationResult.detail,
         gym: reservationResult.gym,
+        payment: reservationResult.payment,
         profile,
       });
     })();
@@ -260,7 +266,7 @@ export function ReservationReceiptView({
     );
   }
 
-  const { reservation, detail, gym, profile } = fetchState;
+  const { reservation, detail, gym, payment, profile } = fetchState;
   const gymsById = new Map(gyms.map((item) => [item.id, item]));
   if (gym) {
     gymsById.set(gym.id, gym);
@@ -359,19 +365,34 @@ export function ReservationReceiptView({
           </dl>
         </CollapsibleSection>
 
-        {/* 결제 내역 — 하단 목록으로/예약 취소 버튼도 이 흰 박스 안에 둔다. */}
+        {/* 결제 내역 — 하단 목록으로/예약 취소 버튼도 이 흰 박스 안에 둔다.
+            온라인 결제 예약(payment 있음)은 결제 상태와 결제 금액, 현장 결제 예약은 현장 결제 예정 금액. */}
         <CollapsibleSection title="결제 내역">
           <dl className="flex flex-col gap-3">
             <Row label="결제 수단">{paymentLabel}</Row>
+            {payment ? (
+              <Row label="결제 상태">
+                {RESERVATION_PAYMENT_STATUS_LABELS[payment.status]}
+              </Row>
+            ) : null}
             <div className="grid grid-cols-[160px_1fr] gap-4 rounded-lg bg-slate-50 px-4 py-3">
               <dt className="self-center text-[14px] text-slate-500">
-                현장 결제 예정 금액
+                {payment ? "결제 금액" : "현장 결제 예정 금액"}
               </dt>
               <dd className="self-center text-[16px] font-bold text-accent-strong">
-                {formatGymPrice(reservation.price)}
+                {formatGymPrice(payment ? payment.amount : reservation.price)}
               </dd>
             </div>
           </dl>
+          {payment?.status === "refund_pending" ? (
+            <p
+              role="status"
+              className="mt-4 rounded-md border border-warning/30 bg-warning/10 px-4 py-3 text-sm font-semibold text-warning"
+            >
+              환불이 아직 끝나지 않아 예약이 유지되고 있습니다. 예약 취소를 다시
+              누르면 환불을 다시 시도합니다.
+            </p>
+          ) : null}
 
           {/* 구분선(그리드 너비, 위아래 32px) + 목록으로(좌)/예약 취소(우). 버튼 아래 60px
               (컨테이너 pb-9=36px + 카드 py-6 하단 24px). 두 버튼은 동일 스타일. */}

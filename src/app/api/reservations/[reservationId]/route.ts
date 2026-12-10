@@ -5,11 +5,13 @@ import { verifyIdTokenFromRequest } from "@/lib/server/auth";
 import { sweepNoShowsBeforeRead } from "@/lib/server/no-show-sweep";
 import {
   cancelReservationInDb,
+  getReservationPayment,
   getUserReservationDetailById,
-  hasPendingRefund,
 } from "@/lib/server/db-reservation-repository";
 import { gymRepository } from "@/lib/gym-repository-provider";
 import { notifyReservationEvent } from "@/lib/server/reservation-notify";
+import { notifyPaymentAttention } from "@/lib/server/payment-attention-notify";
+import type { ReservationPayment } from "@/lib/payment";
 
 export const dynamic = "force-dynamic";
 
@@ -24,10 +26,11 @@ export async function GET(request: NextRequest, ctx: Context) {
   const { reservationId } = await ctx.params;
   await sweepNoShowsBeforeRead({ userId: auth.uid }, "user reservation detail");
   let record: Awaited<ReturnType<typeof getUserReservationDetailById>>;
-  let refundPending = false;
+  // 온라인 결제 예약이면 결제 상태(결제 완료·환불 처리 중·환불 완료)를 같이 내려준다. 현장 결제 예약은 null.
+  let payment: ReservationPayment | null = null;
   try {
     record = await getUserReservationDetailById(auth.uid, reservationId);
-    if (record) refundPending = await hasPendingRefund(record.reservation.id);
+    if (record) payment = await getReservationPayment(record.reservation.id);
   } catch (error) {
     return serverErrorResponse(
       "예약 상세를 불러오지 못했습니다.",
@@ -44,8 +47,11 @@ export async function GET(request: NextRequest, ctx: Context) {
 
   return Response.json({
     reservation: record.reservation,
-    detail: createUserReservationDetail(record.reservation, { refundPending }),
+    detail: createUserReservationDetail(record.reservation, {
+      refundPending: payment?.status === "refund_pending",
+    }),
     gym: record.gym,
+    payment,
   });
 }
 
@@ -107,6 +113,10 @@ export async function DELETE(request: NextRequest, ctx: Context) {
     return Response.json({ message: result.message }, { status: 403 });
   }
   if (result.status === "refund-failed") {
+    // 결제가 환불 대기로 남는다. 운영자에게 알린다(응답 뒤에 보내고, 알림 실패는 응답에 영향 없음).
+    after(() =>
+      notifyPaymentAttention({ kind: "refund-failed", reservationId }),
+    );
     // 결제된 예약의 환불이 실패했다. 예약은 그대로이며, 같은 요청을 다시 보내면 같은 멱등키로 재시도된다.
     return Response.json(
       { status: result.status, message: result.message },

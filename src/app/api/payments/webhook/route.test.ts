@@ -14,12 +14,25 @@ import {
   type FakePaymentProvider,
 } from "@tests/fake-payment-provider";
 
-const { notifyReservationEvent, fakeHolder } = vi.hoisted(() => ({
+const { notifyReservationEvent, notifyPaymentAttention, fakeHolder } = vi.hoisted(() => ({
   notifyReservationEvent: vi.fn(),
+  notifyPaymentAttention: vi.fn(),
   fakeHolder: { current: null as FakePaymentProvider | null },
 }));
 
 vi.mock("@/lib/server/reservation-notify", () => ({ notifyReservationEvent }));
+vi.mock("@/lib/server/payment-attention-notify", () => ({ notifyPaymentAttention }));
+
+// after()를 즉시 실행으로 대체 → 응답 후 콜백(운영자 알림)을 테스트에서 동기로 관찰한다.
+vi.mock("next/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/server")>();
+  return {
+    ...actual,
+    after: (fn: () => unknown) => {
+      void fn();
+    },
+  };
+});
 
 // 실제 토스 대신 가짜 PG를 쓴다. 결제 모드 판단(getPaymentMode)은 실제 코드 그대로 둔다.
 vi.mock("@/lib/server/payment/payment-config", async (importOriginal) => {
@@ -112,6 +125,7 @@ async function send(body: unknown) {
 describe("POST /api/payments/webhook", () => {
   beforeEach(() => {
     notifyReservationEvent.mockReset();
+    notifyPaymentAttention.mockReset();
     fakeHolder.current = createFakePaymentProvider();
     vi.stubEnv("PAYMENT_PROVIDER", "toss");
   });
@@ -262,6 +276,10 @@ describe("POST /api/payments/webhook", () => {
     const result = await send(statusChanged(prepared.orderId, "CANCELED"));
 
     expect(result).toMatchObject({ status: 200, json: { outcome: "needs-attention" } });
+    expect(notifyPaymentAttention).toHaveBeenCalledWith({
+      kind: "canceled-at-pg",
+      paymentId: prepared.orderId,
+    });
     expect(await paymentStatus(prepared.orderId)).toBe("paid");
     expect(
       (await prisma.reservation.findUniqueOrThrow({ where: { id: reservation.id } })).status,

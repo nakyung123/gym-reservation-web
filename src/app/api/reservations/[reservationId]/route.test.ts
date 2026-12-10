@@ -14,11 +14,13 @@ import {
   type FakePaymentProvider,
 } from "@tests/fake-payment-provider";
 
-const { verifyIdToken, notifyReservationEvent, fakeHolder } = vi.hoisted(() => ({
-  verifyIdToken: vi.fn(),
-  notifyReservationEvent: vi.fn(),
-  fakeHolder: { current: null as FakePaymentProvider | null },
-}));
+const { verifyIdToken, notifyReservationEvent, notifyPaymentAttention, fakeHolder } =
+  vi.hoisted(() => ({
+    verifyIdToken: vi.fn(),
+    notifyReservationEvent: vi.fn(),
+    notifyPaymentAttention: vi.fn(),
+    fakeHolder: { current: null as FakePaymentProvider | null },
+  }));
 
 vi.mock("@/lib/server/firebase-admin", () => ({
   getAdminAuth: () => ({ verifyIdToken }),
@@ -73,6 +75,7 @@ async function createPaidReservationAt(
 }
 
 vi.mock("@/lib/server/reservation-notify", () => ({ notifyReservationEvent }));
+vi.mock("@/lib/server/payment-attention-notify", () => ({ notifyPaymentAttention }));
 
 // after()를 즉시 실행으로 대체 → 응답 후 콜백(알림)을 테스트에서 동기로 관찰한다.
 vi.mock("next/server", async (importOriginal) => {
@@ -250,6 +253,66 @@ describe("GET /api/reservations/[reservationId]", () => {
     expect(body.message).toBe("예약을 찾을 수 없습니다.");
   });
 
+  it("결제 상태를 같이 내려준다: 현장 결제는 null, 온라인 결제는 결제 완료, 환불 처리 중, 환불 완료", async () => {
+    verifyIdToken.mockResolvedValue({ uid: "detail-payment-user" });
+    const onsite = await createReservationInDb({
+      userId: "detail-payment-user",
+      draft: { gymId: TEST_GYM.id, sport: "배드민턴", date: futureDate(), time: "12:00" },
+      gym: TEST_GYM,
+    });
+    if (!onsite.ok) throw new Error("현장 결제 예약 생성 실패");
+    const onsiteBody = (await (
+      await GET(requestFor(onsite.reservation.id), contextFor(onsite.reservation.id))
+    ).json()) as { payment?: unknown };
+    expect(onsiteBody.payment).toBeNull();
+
+    const fake = createFakePaymentProvider();
+    fakeHolder.current = fake;
+    try {
+      const { orderId, reservation } = await createPaidReservation("detail-payment-user", fake);
+      type PaymentBody = {
+        payment?: { status?: unknown; amount?: unknown; paidAt?: unknown; refundedAt?: unknown };
+      };
+      const readPayment = async () =>
+        ((await (await GET(requestFor(reservation.id), contextFor(reservation.id))).json()) as PaymentBody)
+          .payment;
+
+      const amount = (await prisma.payment.findUniqueOrThrow({ where: { id: orderId } })).amount;
+      const paid = await readPayment();
+      expect(paid?.status).toBe("paid");
+      expect(paid?.amount).toBe(amount);
+      expect(typeof paid?.paidAt).toBe("string");
+      expect(paid?.refundedAt).toBeNull();
+
+      fake.nextCancel = UNKNOWN_FAILURE;
+      await DELETE(requestFor(reservation.id, "test-id-token", "DELETE"), contextFor(reservation.id));
+      expect((await readPayment())?.status).toBe("refund_pending");
+
+      await DELETE(requestFor(reservation.id, "test-id-token", "DELETE"), contextFor(reservation.id));
+      const refunded = await readPayment();
+      expect(refunded?.status).toBe("refunded");
+      expect(typeof refunded?.refundedAt).toBe("string");
+    } finally {
+      fakeHolder.current = null;
+    }
+  });
+
+  it("예약에 연결된 결제의 상태가 예상 밖이면 현장 결제처럼 보이게 하지 않고 500을 반환한다", async () => {
+    verifyIdToken.mockResolvedValue({ uid: "detail-payment-odd-user" });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const fake = createFakePaymentProvider();
+    fakeHolder.current = fake;
+    try {
+      const { orderId, reservation } = await createPaidReservation("detail-payment-odd-user", fake);
+      await prisma.payment.update({ where: { id: orderId }, data: { status: "confirming" } });
+
+      const response = await GET(requestFor(reservation.id), contextFor(reservation.id));
+      expect(response.status).toBe(500);
+    } finally {
+      fakeHolder.current = null;
+    }
+  });
+
   it("예약 상세 조회 중 서버 오류가 발생하면 500을 반환한다", async () => {
     verifyIdToken.mockResolvedValue({ uid: "detail-error-user" });
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -272,6 +335,7 @@ describe("DELETE /api/reservations/[reservationId]", () => {
   beforeEach(() => {
     verifyIdToken.mockReset();
     notifyReservationEvent.mockReset();
+    notifyPaymentAttention.mockReset();
   });
 
   afterEach(() => {
@@ -546,6 +610,12 @@ describe("DELETE /api/reservations/[reservationId]", () => {
 
       expect(failed.status).toBe(502);
       expect(failedBody.status).toBe("refund-failed");
+      // 환불 대기로 남는 결제는 운영자에게 알린다(개인정보 없이 예약 id만).
+      expect(notifyPaymentAttention).toHaveBeenCalledTimes(1);
+      expect(notifyPaymentAttention).toHaveBeenCalledWith({
+        kind: "refund-failed",
+        reservationId: reservation.id,
+      });
       expect(typeof failedBody.message).toBe("string");
       expect(
         (await prisma.reservation.findUniqueOrThrow({ where: { id: reservation.id } })).status,
@@ -562,6 +632,8 @@ describe("DELETE /api/reservations/[reservationId]", () => {
       expect(
         (await prisma.payment.findUniqueOrThrow({ where: { id: orderId } })).status,
       ).toBe("refunded");
+      // 환불에 성공한 재시도는 알리지 않는다.
+      expect(notifyPaymentAttention).toHaveBeenCalledTimes(1);
     } finally {
       fakeHolder.current = null;
     }

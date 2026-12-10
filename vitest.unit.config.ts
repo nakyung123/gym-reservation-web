@@ -86,6 +86,7 @@ export default defineConfig({
       // 고객 메일: Resend 호출(fetch 대역)·메일 내용·발송 흐름(Firebase·DB·발송기 대역). DB 무관.
       "src/lib/server/email-sender.test.ts",
       "src/lib/server/reservation-email.test.ts",
+      "src/lib/server/payment-attention-notify.test.ts",
     ],
   },
   resolve: {
