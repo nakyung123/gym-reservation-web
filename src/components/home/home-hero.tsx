@@ -1,5 +1,5 @@
 /**
- * 홈 히어로(풀스크린 통배경). 코트 일러스트(public/hero-court.png)를 화면 전체 폭 배경으로
+ * 홈 히어로(풀스크린 통배경). 코트 일러스트(public/hero-court.webp)를 화면 전체 폭 배경으로
  * 깔고, 좌측에 제목/본문/CTA 2개를 얹는다. 일러스트가 밝으므로 좌→우 흰(크림) 베일로
  * 좌측 텍스트 가독성만 보강한다.
  *
@@ -16,7 +16,7 @@ export async function HomeHero() {
     <section className="relative flex min-h-[100svh] items-center overflow-hidden bg-[#f4efe8]">
       {/* 배경 일러스트(전체 폭) */}
       <Image
-        src="/hero-court.png"
+        src="/hero-court.webp"
         alt=""
         fill
         priority
