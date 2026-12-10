@@ -164,6 +164,23 @@ describe("POST /api/admin/checkin", () => {
     expect(await statusOf(reservation.id)).toBe("cancelled");
   });
 
+  it("미이용(no_show)으로 정리된 예약은 409 too-late로 거절하고 상태를 바꾸지 않는다", async () => {
+    const reservation = await createReservation();
+    await prisma.reservation.update({
+      where: { id: reservation.id },
+      data: { status: "no_show" },
+    });
+    setKstTime("10:30");
+    const { token } = issueCheckinCredentials(reservation.id);
+
+    const response = await POST(postRequest({ token }));
+    const body = (await response.json()) as CheckinBody;
+
+    expect(response.status).toBe(409);
+    expect(body.status).toBe("too-late");
+    expect(await statusOf(reservation.id)).toBe("no_show");
+  });
+
   it("6자리 코드로도 체크인한다(공백 허용)", async () => {
     const reservation = await createReservation();
     setKstTime("10:15");

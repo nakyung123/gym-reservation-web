@@ -136,6 +136,7 @@ describe("getCustomerCoreDetail", () => {
       reserved: 1,
       cancelled: 0,
       used: 1,
+      no_show: 0,
     });
     expect(detail.activeFavoriteCount).toBe(1);
   });

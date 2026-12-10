@@ -16,6 +16,7 @@ const COUNT_HEADERS = {
   reserved: "예약 완료",
   used: "이용 완료",
   cancelled: "예약 취소",
+  no_show: "미이용",
 } as const;
 
 function escapeCell(value: string | number): string {
@@ -41,6 +42,7 @@ export function toRevenueCsv(summary: RevenueSummary): string {
     COUNT_HEADERS.reserved,
     COUNT_HEADERS.used,
     COUNT_HEADERS.cancelled,
+    COUNT_HEADERS.no_show,
     REVENUE_BASIS_LABEL.expected,
     REVENUE_BASIS_LABEL.used,
   ];
@@ -53,6 +55,7 @@ export function toRevenueCsv(summary: RevenueSummary): string {
         gym.counts.reserved,
         gym.counts.used,
         gym.counts.cancelled,
+        gym.counts.no_show,
         gym.revenue.expected,
         gym.revenue.used,
       ]),
@@ -62,6 +65,7 @@ export function toRevenueCsv(summary: RevenueSummary): string {
       summary.counts.reserved,
       summary.counts.used,
       summary.counts.cancelled,
+      summary.counts.no_show,
       summary.revenue.expected,
       summary.revenue.used,
     ]),

@@ -7,7 +7,7 @@ export type RevenueBasis = "used" | "expected";
 
 export const REVENUE_BASIS_LABEL: Record<RevenueBasis, string> = {
   used: "정산 기준 (이용완료)",
-  expected: "전망 (예약+이용)",
+  expected: "전망 (예약+이용+미이용)",
 };
 
 // 시설 이름을 join하지 못한 경우(이론상 FK라 발생하지 않지만 방어적으로) 쓰는 표시값.
@@ -18,10 +18,11 @@ export type RevenueReservationCounts = {
   reserved: number;
   cancelled: number;
   used: number;
+  no_show: number;
 };
 
 export type RevenueAmount = {
-  // status in [reserved, used] 의 price 합 (전망)
+  // status in [reserved, used, no_show] 의 price 합 (전망)
   expected: number;
   // status = used 의 price 합 (정산 기준)
   used: number;
@@ -59,7 +60,8 @@ function isRevenueReservationCounts(
     isNumber(candidate.total) &&
     isNumber(candidate.reserved) &&
     isNumber(candidate.cancelled) &&
-    isNumber(candidate.used)
+    isNumber(candidate.used) &&
+    isNumber(candidate.no_show)
   );
 }
 

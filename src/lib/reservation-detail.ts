@@ -24,6 +24,7 @@ const cancellationMessages: Record<
 > = {
   cancelled: "이미 취소된 예약입니다.",
   used: "이미 이용 완료된 예약은 취소할 수 없습니다.",
+  no_show: "이용 시간이 지나 미이용 처리된 예약은 취소할 수 없습니다.",
 };
 
 export function createUserReservationDetail(

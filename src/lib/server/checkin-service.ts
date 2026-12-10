@@ -67,6 +67,8 @@ async function checkInReservation(
       message: "이미 체크인된 예약입니다.",
     };
   }
+  // 체크인 마감이 지나 미이용 처리된 예약은 "시간 지남"으로 알린다(관리자 예약 관리에서 이용 완료로 바로잡을 수 있다).
+  if (reservation.status === "no_show") return fail("too-late", reservation);
   if (reservation.status !== "reserved") return fail("not-usable", reservation);
 
   const window = checkCheckinWindow(reservation, now);

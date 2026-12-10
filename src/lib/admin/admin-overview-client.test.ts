@@ -19,6 +19,7 @@ const overview: AdminReservationOverview = {
     reserved: 1,
     cancelled: 1,
     used: 1,
+    no_show: 0,
   },
   revenue: {
     expected: 24000,
@@ -148,8 +149,8 @@ describe("fetchAdminOverview", () => {
 
 describe("fetchAdminOverviewTrend", () => {
   const trend: AdminReservationTrendPoint[] = [
-    { date: "2026-05-19", reserved: 0, cancelled: 0, used: 0 },
-    { date: "2026-05-20", reserved: 2, cancelled: 1, used: 1 },
+    { date: "2026-05-19", reserved: 0, cancelled: 0, used: 0, no_show: 0 },
+    { date: "2026-05-20", reserved: 2, cancelled: 1, used: 1, no_show: 1 },
   ];
 
   beforeEach(() => {

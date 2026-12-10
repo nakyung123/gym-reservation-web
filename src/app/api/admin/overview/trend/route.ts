@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { isValidReservationDateValue } from "@/lib/reservation-rules";
 import { verifyAdminTokenFromRequest } from "@/lib/server/admin-auth";
 import { serverErrorResponse } from "@/lib/server/api-error-response";
+import { sweepNoShowsBeforeRead } from "@/lib/server/no-show-sweep";
 import { getAdminReservationDailyTrend } from "@/lib/server/db-reservation-repository";
 import {
   checkRateLimit,
@@ -68,6 +69,8 @@ export async function GET(request: NextRequest) {
       { status: 400 },
     );
   }
+
+  await sweepNoShowsBeforeRead({}, "admin overview trend");
 
   let trend: Awaited<ReturnType<typeof getAdminReservationDailyTrend>>;
   try {

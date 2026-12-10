@@ -42,16 +42,18 @@ export const filterLabels: Record<ReservationFilter, string> = {
   reserved: reservationStatusLabel.reserved,
   cancelled: reservationStatusLabel.cancelled,
   used: reservationStatusLabel.used,
+  no_show: reservationStatusLabel.no_show,
 };
 
 // 관리자 테이블은 사용자 화면(borderless rounded-md)과 달리 의도적으로
 // border 있는 pill 스타일을 쓰므로 별도 정의를 유지한다.
 // 색 의미는 사용자 화면 SSOT(reservation-ticket의 reservationStatusBadgeStyles)와 맞춘다.
-// 예약중=accent 틴트, 취소=error, 사용완료=중립. 단 관리자 테이블은 bordered pill 포맷을 유지한다.
+// 예약중=accent 틴트, 취소=error, 사용완료=중립, 미이용=warning. 단 관리자 테이블은 bordered pill 포맷을 유지한다.
 export const statusBadgeStyles: Record<ReservationStatus, string> = {
   reserved: "border-accent/20 bg-accent-tint text-accent-strong",
   cancelled: "border-error/30 bg-error/10 text-error",
   used: "border-line bg-surface-2 text-muted",
+  no_show: "border-warning/30 bg-warning/10 text-warning",
 };
 
 export const noticeStyles: Record<Notice["tone"], string> = {
@@ -75,6 +77,7 @@ export function countByStatus(
     reserved: 0,
     cancelled: 0,
     used: 0,
+    no_show: 0,
   };
   for (const reservation of reservations) {
     counts[reservation.status] += 1;
