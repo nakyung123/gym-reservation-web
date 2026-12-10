@@ -11,6 +11,9 @@ dotenv.config({ path: ".env.test.local", override: true });
 // 값이 필요한 테스트는 vi.stubEnv 로 직접 넣는다. tests/external-env-guard.test.ts 가 이 동작을 검사한다.
 const EXTERNAL_SERVICE_ENV_KEYS = [
   "SLACK_WEBHOOK_URL",
+  // 고객 메일(Resend). 남아 있으면 예약 테스트가 실제 메일을 보낸다.
+  "RESEND_API_KEY",
+  "EMAIL_REDIRECT_TO",
   "PAYMENT_PROVIDER",
   "TOSS_SECRET_KEY",
   "TOSS_CLIENT_KEY",

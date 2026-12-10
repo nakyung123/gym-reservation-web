@@ -86,6 +86,7 @@ export async function DELETE(request: NextRequest, ctx: Context) {
           sport: reservation.sport,
           date: reservation.date,
           time: reservation.time,
+          reservation,
         }),
       );
     }

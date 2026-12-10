@@ -154,6 +154,7 @@ export async function POST(request: NextRequest) {
         sport: reservation.sport,
         date: reservation.date,
         time: reservation.time,
+        reservation,
       }),
     );
     return Response.json(
