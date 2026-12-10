@@ -17,7 +17,7 @@ import {
 // - 가입 약관 2건(만14세/이용약관): signup-terms-step.tsx TERMS
 // - 예약 제한 사유: reservation-rules.ts reservationRuleMessages
 // - 취소(변경 기능 없음, 취소만): reservations [reservationId] route.ts DELETE
-// - QR 체크인('QR 보기' 클릭 시 10초간 노출 후 자동 종료): reservation-qr-modal.tsx
+// - QR 체크인(시작 30분 전~종료에만 발급, 30초마다 갱신, 6자리 확인 코드 병기): reservation-qr-modal.tsx, checkin-rules.ts
 // - 고객센터 / 평일 09:00–18:00: site-footer.tsx (데모 번호)
 
 const CANCEL_CUTOFF_HOURS = USER_CANCEL_CUTOFF_MINUTES / 60;
@@ -94,7 +94,7 @@ export function getFaqKnowledge(mode: PaymentMode = getPaymentMode()): FaqCatego
       entries: [
         {
           q: "현장에서 어떻게 입장하나요?",
-          a: "마이페이지 예약 내역의 'QR코드' 버튼을 누르면 QR 체크인 화면이 열립니다. QR 코드는 약 10초 동안 표시된 뒤 자동으로 닫히며, 다시 보려면 'QR 보기'를 다시 눌러 주세요. 방문 시 이 QR 코드로 체크인합니다.",
+          a: "마이페이지 예약 내역의 'QR코드' 버튼을 누르면 QR 체크인 화면이 열립니다. QR 코드는 이용 시작 30분 전부터 이용 종료 시각까지 표시되며, 보안을 위해 30초마다 새 코드로 바뀝니다(캡처한 화면으로는 체크인할 수 없습니다). 현장 직원에게 QR을 보여 주시고, 카메라 인식이 어려우면 QR 아래 6자리 확인 코드를 불러 주세요.",
         },
       ],
     },
