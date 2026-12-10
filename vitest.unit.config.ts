@@ -80,6 +80,9 @@ export default defineConfig({
       "src/lib/checkin-rules.test.ts",
       // 관리자 슬롯 관리 화면 회귀: 조회·행 저장·일괄 적용·충돌·늦은 응답 무시. API client 모킹, jsdom.
       "src/components/admin/admin-reservation-slots-form.test.tsx",
+      // 고객 메일: Resend 호출(fetch 대역)·메일 내용·발송 흐름(Firebase·DB·발송기 대역). DB 무관.
+      "src/lib/server/email-sender.test.ts",
+      "src/lib/server/reservation-email.test.ts",
     ],
   },
   resolve: {

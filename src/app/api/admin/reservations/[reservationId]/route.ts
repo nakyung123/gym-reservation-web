@@ -1,8 +1,10 @@
-import type { NextRequest } from "next/server";
+import { after, type NextRequest } from "next/server";
 import { AUDIT_ACTIONS } from "@/lib/admin/audit-log";
 import { verifyAdminTokenFromRequest } from "@/lib/server/admin-auth";
 import { serverErrorResponse } from "@/lib/server/api-error-response";
 import { safeRecordAuditLog } from "@/lib/server/db-audit-repository";
+import { gymRepository } from "@/lib/gym-repository-provider";
+import { notifyReservationEvent } from "@/lib/server/reservation-notify";
 import {
   cancelReservationAsAdminInDb,
   getAdminReservationById,
@@ -168,6 +170,28 @@ export async function PATCH(
         toStatus: result.reservation.status,
       },
     });
+  }
+
+  // 관리자 취소도 고객 취소와 같이 운영 Slack·고객 메일을 보낸다(실제 취소일 때만, 응답 뒤에).
+  if (result.status === "cancelled") {
+    const reservation = result.reservation;
+    let gymName = reservation.gymId;
+    try {
+      const gym = await gymRepository.findById(reservation.gymId);
+      if (gym) gymName = gym.name;
+    } catch (error) {
+      console.error("[admin reservation cancel] 시설명 조회 실패(알림 라벨 폴백)", error);
+    }
+    after(() =>
+      notifyReservationEvent({
+        kind: "cancelled",
+        gymName,
+        sport: reservation.sport,
+        date: reservation.date,
+        time: reservation.time,
+        reservation,
+      }),
+    );
   }
 
   return Response.json({
