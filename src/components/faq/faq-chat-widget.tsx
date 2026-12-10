@@ -121,7 +121,7 @@ export function FaqChatWidget() {
       >
         {/* 원형으로 클립한 로그인 캐릭터(원형 배경 포함) */}
         <span className="absolute inset-0 overflow-hidden rounded-full">
-          <Image src="/login-character.png" alt="" fill sizes="100px" className="object-cover" />
+          <Image src="/login-character.webp" alt="" fill sizes="100px" className="object-cover" />
         </span>
         {/* 하단에 흰 타원 배지 + 네이비 텍스트 */}
         <span className="absolute bottom-[9px] left-1/2 -translate-x-1/2 rounded-full bg-white px-2.5 py-[3px] text-[11px] font-bold text-accent-strong shadow-[0_1px_4px_rgba(15,23,42,0.25)]">
@@ -145,7 +145,7 @@ export function FaqChatWidget() {
       <div className="flex items-center gap-3 bg-accent px-4 py-3">
         <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-white">
           <Image
-            src="/login-character.png"
+            src="/login-character.webp"
             alt=""
             width={36}
             height={36}

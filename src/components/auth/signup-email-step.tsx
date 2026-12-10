@@ -130,7 +130,7 @@ export function SignupEmailStep({
       {/* 캐릭터 이미지 160 x 160 */}
       <div className="mx-auto flex h-40 w-40 items-center justify-center">
         <Image
-          src="/signup-character.png"
+          src="/signup-character.webp"
           alt="서울체육예약 캐릭터"
           width={160}
           height={160}

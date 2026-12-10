@@ -89,7 +89,7 @@ export function SignupAuthStep({
       {/* 캐릭터 이미지 200 x 200 (정사각형) */}
       <div className="mx-auto mt-8 flex h-[200px] w-[200px] items-center justify-center">
         <Image
-          src="/signup-character.png"
+          src="/signup-character.webp"
           alt="서울체육예약 캐릭터"
           width={200}
           height={200}
