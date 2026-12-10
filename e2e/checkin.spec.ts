@@ -26,10 +26,19 @@ async function openAdminCheckin(browser: Browser, admin: E2EUser): Promise<Page>
   const page = await context.newPage();
   await attachFakeCamera(page);
   await login(page, admin, "/mypage");
-  await page.goto("/admin/checkin");
-  await expect(page.getByRole("button", { name: "카메라 켜기" })).toBeVisible({
-    timeout: 30_000,
-  });
+  const response = await page.goto("/admin/checkin");
+  try {
+    await expect(page.getByRole("button", { name: "카메라 켜기" })).toBeVisible({
+      timeout: 30_000,
+    });
+  } catch (error) {
+    // CI 로그만으로 원인을 볼 수 있게 응답 코드와 화면 글자를 남긴다(예: Basic Auth rate limit 429, 권한 게이트).
+    const text = (await page.locator("body").innerText().catch(() => "")).slice(0, 600);
+    throw new Error(
+      `관리자 체크인 화면이 열리지 않았습니다. status=${response?.status()} body=${text}`,
+      { cause: error },
+    );
+  }
   return page;
 }
 
@@ -66,7 +75,7 @@ test("코드 체크인: 고객 화면의 6자리 코드를 입력하면 이용 �
   const codeInput = adminPage.getByPlaceholder("123 456");
   await codeInput.fill("12");
   await adminPage.getByRole("button", { name: "체크인", exact: true }).click();
-  await expect(adminPage.getByRole("alert")).toContainText("숫자 6자리");
+  await expect(adminPage.getByText("숫자 6자리를 입력해 주세요.")).toBeVisible();
 
   const code = (await customerPage.getByText(/^\d{3} \d{3}$/).textContent())?.trim() ?? "";
   expect(code).toMatch(/^\d{3} \d{3}$/);

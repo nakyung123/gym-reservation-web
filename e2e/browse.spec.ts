@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { E2E_CHECKIN_GYM, E2E_GYM } from "./support/data";
 
-test("시설 찾기: 목록에서 시설을 골라 상세로 들어가고, 비로그인 예약은 로그인으로 안내한다", async ({
+test("시설 찾기: 목록에서 시설을 골라 상세로 들어간다", async ({
   page,
 }) => {
   await page.goto("/gyms");
@@ -16,5 +16,5 @@ test("시설 찾기: 목록에서 시설을 골라 상세로 들어가고, 비�
 
   await expect(page).toHaveURL(new RegExp(`/gyms/${E2E_GYM.id}`));
   await expect(page.getByRole("heading", { level: 1, name: E2E_GYM.name })).toBeVisible();
-  await expect(page.getByText("배드민턴").first()).toBeVisible();
+  await expect(page.getByText("배드민턴").filter({ visible: true }).first()).toBeVisible();
 });

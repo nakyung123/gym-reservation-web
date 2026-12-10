@@ -7,7 +7,7 @@ function visibleButton(page: import("@playwright/test").Page, name: string) {
   return page.getByRole("button", { name, exact: true }).filter({ visible: true });
 }
 
-test("예약 만들기 → 예약 내역 확인 → 취소", async ({ page }) => {
+test("예약 만들기 → 예약 상세에서 취소", async ({ page }) => {
   const user = await createUser();
   await login(page, user);
 
@@ -61,19 +61,18 @@ test("예약 만들기 → 예약 내역 확인 → 취소", async ({ page }) =>
     time: RESERVE_TIME,
   });
 
-  // 예약 내역에서 취소
-  await page.goto("/reservations");
+  // 예약 상세에서 취소(예약 내역 목록은 마이페이지로 합쳐졌고, 취소는 상세 화면에서 한다)
+  await page.goto(`/reservations/${created.id}/detail`);
+  await page.getByRole("button", { name: "예약 취소", exact: true }).click();
   await page
-    .getByRole("button", {
-      name: `${E2E_GYM.name} ${tomorrow.date} ${RESERVE_TIME} 예약 취소`,
-    })
+    .getByRole("dialog")
+    .getByRole("button", { name: "예약 취소", exact: true })
     .click();
-  await page.getByRole("button", { name: "취소 확정" }).filter({ visible: true }).click();
+  await expect(page.getByText("예약 취소가 완료되었습니다.")).toBeVisible();
 
   await expect
     .poll(async () =>
       (await prisma.reservation.findUniqueOrThrow({ where: { id: created.id } })).status,
     )
     .toBe("cancelled");
-  await expect(page.getByText("예약 취소").first()).toBeVisible();
 });
