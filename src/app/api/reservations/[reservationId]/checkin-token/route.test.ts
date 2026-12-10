@@ -75,6 +75,9 @@ describe("GET /api/reservations/[reservationId]/checkin-token", () => {
 
   it("시작 30분 전보다 이르면 409 too-early와 체크인 가능 시간을 준다", async () => {
     const reservation = await createReservation();
+    // 기대값은 시계를 옮기기 전에 계산한다(옮긴 뒤 futureDate()를 부르면 날짜가 한 번 더 밀린다).
+    const expectedOpensAt = new Date(`${futureDate()}T09:30:00+09:00`).toISOString();
+    const expectedClosesAt = new Date(`${futureDate()}T11:00:00+09:00`).toISOString();
     setKstTime("09:29");
 
     const response = await GET(requestFor(reservation.id), contextFor(reservation.id));
@@ -85,8 +88,8 @@ describe("GET /api/reservations/[reservationId]/checkin-token", () => {
 
     expect(response.status).toBe(409);
     expect(body.status).toBe("too-early");
-    expect(body.window?.opensAt).toBe(new Date(`${futureDate()}T09:30:00+09:00`).toISOString());
-    expect(body.window?.closesAt).toBe(new Date(`${futureDate()}T11:00:00+09:00`).toISOString());
+    expect(body.window?.opensAt).toBe(expectedOpensAt);
+    expect(body.window?.closesAt).toBe(expectedClosesAt);
   });
 
   it("이용 종료 시각부터는 409 too-late로 거절한다", async () => {
