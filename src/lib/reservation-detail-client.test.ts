@@ -107,13 +107,16 @@ describe("fetchUserReservation", () => {
 
   it("returns the reservation from a valid API response", async () => {
     mockCurrentUser();
-    const fetchMock = mockFetch(Response.json({ reservation, detail, gym }));
+    const fetchMock = mockFetch(
+      Response.json({ reservation, detail, gym, payment: null }),
+    );
 
     await expect(fetchUserReservation(reservation.id)).resolves.toEqual({
       ok: true,
       reservation,
       detail,
       gym,
+      payment: null,
     });
     expect(fetchMock).toHaveBeenCalledWith(
       `/api/reservations/${reservation.id}`,
@@ -122,6 +125,48 @@ describe("fetchUserReservation", () => {
         signal: undefined,
       },
     );
+  });
+
+  it("온라인 결제 예약이면 결제 상태를 그대로 넘긴다", async () => {
+    mockCurrentUser();
+    const payment = {
+      status: "refund_pending",
+      amount: 12000,
+      paidAt: "2026-05-01T00:00:00.000Z",
+      refundedAt: null,
+    } as const;
+    mockFetch(Response.json({ reservation, detail, gym, payment }));
+
+    await expect(fetchUserReservation(reservation.id)).resolves.toEqual({
+      ok: true,
+      reservation,
+      detail,
+      gym,
+      payment,
+    });
+  });
+
+  it("결제 상태가 모르는 값이거나 payment가 빠진 응답은 형식 오류로 본다(현장 결제로 보이게 하지 않는다)", async () => {
+    mockCurrentUser();
+    mockFetch(
+      Response.json({
+        reservation,
+        detail,
+        gym,
+        payment: { status: "confirming", amount: 12000, paidAt: null, refundedAt: null },
+      }),
+    );
+    await expect(fetchUserReservation(reservation.id)).resolves.toMatchObject({
+      ok: false,
+      kind: "error",
+      message: "예약 상세 응답 형식이 올바르지 않습니다.",
+    });
+
+    mockFetch(Response.json({ reservation, detail, gym }));
+    await expect(fetchUserReservation(reservation.id)).resolves.toMatchObject({
+      ok: false,
+      kind: "error",
+    });
   });
 
   it("maps 404 responses to not-found", async () => {
