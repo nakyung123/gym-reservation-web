@@ -55,7 +55,9 @@ export async function GET(request: NextRequest, ctx: Context) {
         message:
           reservation.status === "used"
             ? "이미 체크인된 예약입니다."
-            : "취소된 예약은 체크인할 수 없습니다.",
+            : reservation.status === "no_show"
+              ? "체크인 시간이 지나 미이용 처리된 예약입니다."
+              : "취소된 예약은 체크인할 수 없습니다.",
       },
       { status: 409 },
     );

@@ -262,7 +262,7 @@ FROM rate_limit_buckets;
 | 네이버 OAuth | `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`, `NAVER_REDIRECT_URI` | 서버 전용. redirect는 운영 도메인 |
 | 데이터 백엔드 | `NEXT_PUBLIC_GYM_DATA_BACKEND` / `_FAVORITE_` / `_RESERVATION_` | 운영은 모두 `db`. 옛 `*_DATA_SOURCE`는 throw |
 | Postgres | `DATABASE_URL`, `DIRECT_URL` | Supabase 통합값 매핑(아래) |
-| cron | `CRON_SECRET` | 서버 전용. 누락 시 `/api/cron/*` 가 500(일일 리포트·원장 동기화·결제 정리가 돌지 않음) |
+| cron | `CRON_SECRET` | 서버 전용. 누락 시 `/api/cron/*` 가 500(일일 리포트·원장 동기화·결제 정리·미이용 정리가 돌지 않음) |
 | 결제 | `PAYMENT_PROVIDER` | 비우거나 `none` 이면 결제 없이 예약. `toss` 면 테스트 결제. 그 밖의 값은 throw |
 | 결제(toss 일 때) | `TOSS_CLIENT_KEY`, `TOSS_SECRET_KEY` | 클라이언트 키는 공개값이지만 서버가 화면에 내려준다(`NEXT_PUBLIC_` 아님). 둘 다 `test_` 로 시작해야 하고 클라이언트 키는 `test_ck_` 만 받는다. 누락·live 키면 throw. 예약 화면(`/reserve/[gymId]`)이 렌더 중 이 설정을 읽어 화면이 열리지 않는다 |
 

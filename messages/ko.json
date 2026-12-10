@@ -248,7 +248,8 @@
     "status": {
       "reserved": "예약 완료",
       "cancelled": "예약 취소",
-      "used": "이용 완료"
+      "used": "이용 완료",
+      "no_show": "미이용"
     },
     "range": {
       "all": "전체",

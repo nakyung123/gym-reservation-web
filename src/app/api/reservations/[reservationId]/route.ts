@@ -2,6 +2,7 @@ import { after, type NextRequest } from "next/server";
 import { createUserReservationDetail } from "@/lib/reservation-detail";
 import { serverErrorResponse } from "@/lib/server/api-error-response";
 import { verifyIdTokenFromRequest } from "@/lib/server/auth";
+import { sweepNoShowsBeforeRead } from "@/lib/server/no-show-sweep";
 import {
   cancelReservationInDb,
   getUserReservationDetailById,
@@ -21,6 +22,7 @@ export async function GET(request: NextRequest, ctx: Context) {
   }
 
   const { reservationId } = await ctx.params;
+  await sweepNoShowsBeforeRead({ userId: auth.uid }, "user reservation detail");
   let record: Awaited<ReturnType<typeof getUserReservationDetailById>>;
   let refundPending = false;
   try {

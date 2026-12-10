@@ -248,7 +248,8 @@
     "status": {
       "reserved": "Booked",
       "cancelled": "Cancelled",
-      "used": "Used"
+      "used": "Used",
+      "no_show": "No-show"
     },
     "range": {
       "all": "All",
