@@ -51,7 +51,7 @@
   - `holdKey` 컬럼(nullable UNIQUE): pending 동안 같은 사용자의 같은 슬롯 중복 결제를 막는다
 - `src/lib/server/payment/`: PaymentProvider 인터페이스, 토스 구현(타임아웃 10초), 테스트용 가짜 구현
 - `src/lib/server/db-payment-repository.ts`: prepare / confirm / fail / expire / refund
-- API: `/api/payments/prepare`, `/api/payments/confirm`, `/api/payments/fail`, `/api/cron/payment-reconcile`
+- API: `/api/payments/prepare`, `/api/payments/confirm`, `/api/payments/fail`, `/api/cron/payment-reconcile`, `/api/payments/webhook`(토스 `PAYMENT_STATUS_CHANGED`, 서명 없음 → orderId로 재조회해 판단)
 - 기존 취소 경로(사용자·관리자)에 환불 연결
 - `POST /api/reservations`: 결제 모드에서는 결제 없이 예약을 만들 수 없게 거절(409)
 - 화면: 예약 폼 제출 분기, `/reserve/payment/success`, `/reserve/payment/fail`, i18n 키(한·영)

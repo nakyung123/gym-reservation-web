@@ -87,5 +87,6 @@ Postgres (Supabase 운영 / Docker dev)
 | 매일 (Vercel Cron) | 일일 운영 리포트 집계 → AI 브리핑 부착 → Slack 전송 |
 | 정산 동기화 | Google Sheets 정산 원장 갱신 (`sheets-ledger.ts`) |
 | 매일 (Vercel Cron) | 결제 정리: 결과를 모르는 승인·환불을 토스 조회로 마무리 (`/api/cron/payment-reconcile`) |
+| 토스 웹훅 (`PAYMENT_STATUS_CHANGED`) | 해당 주문 하나를 토스 조회로 즉시 정리: 결제창 이탈 시 슬롯 반환, 멈춘 승인 확정, 환불 대기 재시도, 토스에서 직접 취소된 결제는 로그로 알림 (`/api/payments/webhook`) |
 
 AI 브리핑은 best-effort 레이어다. 실패하면 숫자 리포트로 폴백하고 전체 리포트를 막지 않는다. 자세한 설계는 [트러블슈팅 문서](troubleshooting.md#6-ai-브리핑의-pii와-인젝션-경계)를 참고한다.
