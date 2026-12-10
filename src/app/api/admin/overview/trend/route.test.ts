@@ -70,8 +70,8 @@ describe("GET /api/admin/overview/trend", () => {
 
     expect(response.status).toBe(200);
     expect(body.trend).toEqual([
-      { date: from, reserved: 0, cancelled: 0, used: 0 },
-      { date, reserved: 1, cancelled: 0, used: 0 },
+      { date: from, reserved: 0, cancelled: 0, used: 0, no_show: 0 },
+      { date, reserved: 1, cancelled: 0, used: 0, no_show: 0 },
     ]);
   });
 

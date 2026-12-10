@@ -68,7 +68,7 @@ Firebase Auth uid에 연결되는 앱 전용 프로필/설정 테이블이다.
 | `user_id` | 예약자 Firebase Auth uid |
 | `gym_id`, `sport`, `date`, `time` | 예약 슬롯 식별 정보 |
 | `price` | 최종 예약 금액 |
-| `status` | `reserved`, `cancelled`, `used` |
+| `status` | `reserved`, `cancelled`, `used`, `no_show`(체크인 없이 이용 종료 시각이 지난 예약. 정리 cron·목록 조회가 `reserved`에서 바꾼다) |
 | `active_key` | 같은 사용자·체육관·종목·일자·시간의 활성 중복 예약 방지 키 |
 
 예약 생성/취소/이용 완료는 `src/lib/server/db-reservation-repository.ts`의 transaction 경계 안에서 처리한다.

@@ -941,5 +941,6 @@ async function notifyCancelledByReconcile(reservation: Reservation): Promise<voi
     sport: reservation.sport,
     date: reservation.date,
     time: reservation.time,
+    reservation,
   });
 }

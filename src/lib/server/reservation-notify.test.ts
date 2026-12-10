@@ -4,10 +4,14 @@ import {
   notifyReservationEvent,
 } from "@/lib/server/reservation-notify";
 import { notifySlack } from "@/lib/server/notify-slack";
+import { sendReservationEmail } from "@/lib/server/reservation-email";
+import type { Reservation } from "@/types/domain";
 
 // notify-slack(fetch 의존)을 모킹해 DB/네트워크 없이 메시지 빌더와 best-effort 격리를 검증한다.
 // vitest.unit.config.ts include 대상.
 vi.mock("@/lib/server/notify-slack", () => ({ notifySlack: vi.fn() }));
+// 고객 메일은 대역으로 바꿔 호출 여부만 본다(Firebase·DB·Resend 무관).
+vi.mock("@/lib/server/reservation-email", () => ({ sendReservationEmail: vi.fn() }));
 
 describe("buildReservationEventText", () => {
   it("생성 이벤트를 슬롯 정보로 만든다(PII 없음)", () => {
@@ -66,5 +70,57 @@ describe("notifyReservationEvent", () => {
         time: "14:00",
       }),
     ).resolves.toBeUndefined();
+  });
+});
+
+describe("notifyReservationEvent 고객 메일", () => {
+  const reservation = { id: "res-1", userId: "user-1" } as Reservation;
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("예약 본체를 넘기면 Slack과 함께 고객 메일도 보낸다", async () => {
+    vi.mocked(notifySlack).mockResolvedValue(undefined);
+    await notifyReservationEvent({
+      kind: "cancelled",
+      gymName: "G",
+      sport: "배드민턴",
+      date: "2026-06-20",
+      time: "14:00",
+      reservation,
+    });
+    expect(notifySlack).toHaveBeenCalledTimes(1);
+    expect(sendReservationEmail).toHaveBeenCalledWith({
+      kind: "cancelled",
+      reservation,
+      gymName: "G",
+    });
+  });
+
+  it("예약 본체가 없으면 메일은 보내지 않는다", async () => {
+    vi.mocked(notifySlack).mockResolvedValue(undefined);
+    await notifyReservationEvent({
+      kind: "created",
+      gymName: "G",
+      sport: "배드민턴",
+      date: "2026-06-20",
+      time: "14:00",
+    });
+    expect(sendReservationEmail).not.toHaveBeenCalled();
+  });
+
+  it("Slack이 실패해도 고객 메일은 보낸다", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(notifySlack).mockRejectedValue(new Error("down"));
+    await notifyReservationEvent({
+      kind: "created",
+      gymName: "G",
+      sport: "배드민턴",
+      date: "2026-06-20",
+      time: "14:00",
+      reservation,
+    });
+    expect(sendReservationEmail).toHaveBeenCalledTimes(1);
   });
 });

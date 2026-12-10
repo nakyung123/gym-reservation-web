@@ -1,5 +1,6 @@
 import { after, type NextRequest } from "next/server";
 import { verifyIdTokenFromRequest } from "@/lib/server/auth";
+import { sweepNoShowsBeforeRead } from "@/lib/server/no-show-sweep";
 import {
   createReservationInDb,
   listUserReservations,
@@ -26,7 +27,7 @@ export async function GET(request: NextRequest) {
   const status = request.nextUrl.searchParams.get("status");
   if (status !== null && !isReservationStatus(status)) {
     return Response.json(
-      { message: "status는 reserved, cancelled, used 중 하나여야 합니다." },
+      { message: "status는 reserved, cancelled, used, no_show 중 하나여야 합니다." },
       { status: 400 },
     );
   }
@@ -49,6 +50,9 @@ export async function GET(request: NextRequest) {
       { status: 400 },
     );
   }
+
+  // 본인 예약 중 체크인 마감이 지난 것을 먼저 미이용으로 바꿔, 목록 상태를 지금 기준으로 맞춘다.
+  await sweepNoShowsBeforeRead({ userId: auth.uid }, "user reservations");
 
   // page가 오면 페이지 단위로 응답한다(목록 화면). 없으면 기존처럼 전체를 반환한다.
   const pageParam = request.nextUrl.searchParams.get("page");
@@ -154,6 +158,7 @@ export async function POST(request: NextRequest) {
         sport: reservation.sport,
         date: reservation.date,
         time: reservation.time,
+        reservation,
       }),
     );
     return Response.json(

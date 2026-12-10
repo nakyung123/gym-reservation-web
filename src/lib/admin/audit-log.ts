@@ -6,6 +6,8 @@
 export const AUDIT_ACTIONS = {
   reservationCancel: "reservation.cancel",
   reservationUse: "reservation.use",
+  // 현장 QR·코드 체크인으로 이용 완료 처리한 경우(관리자 화면의 수동 이용 완료와 구분).
+  reservationCheckin: "reservation.checkin",
   // 예약은 이용 완료라 취소하지 않았지만 결제 환불을 끝낸 경우.
   reservationRefund: "reservation.refund",
   gymCreate: "gym.create",
@@ -25,6 +27,7 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
 export const AUDIT_ACTION_LABEL: Record<string, string> = {
   [AUDIT_ACTIONS.reservationCancel]: "예약 취소",
   [AUDIT_ACTIONS.reservationUse]: "예약 이용 완료",
+  [AUDIT_ACTIONS.reservationCheckin]: "현장 체크인",
   [AUDIT_ACTIONS.reservationRefund]: "결제 환불",
   [AUDIT_ACTIONS.gymCreate]: "시설 생성",
   [AUDIT_ACTIONS.gymUpdate]: "시설 수정",

@@ -15,9 +15,24 @@ import {
   type FakePaymentProvider,
 } from "@tests/fake-payment-provider";
 
-const { fakeHolder } = vi.hoisted(() => ({
+const { fakeHolder, notifyReservationEvent } = vi.hoisted(() => ({
   fakeHolder: { current: null as FakePaymentProvider | null },
+  notifyReservationEvent: vi.fn(),
 }));
+
+// 관리자 취소 알림(Slack·고객 메일)은 대역으로 호출 여부만 본다.
+vi.mock("@/lib/server/reservation-notify", () => ({ notifyReservationEvent }));
+
+// after()를 즉시 실행으로 대체 → 응답 후 콜백(알림)을 테스트에서 동기로 관찰한다.
+vi.mock("next/server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/server")>();
+  return {
+    ...actual,
+    after: (fn: () => unknown) => {
+      void fn();
+    },
+  };
+});
 
 vi.mock("@/lib/server/admin-auth", () => ({
   verifyAdminTokenFromRequest: vi.fn(),
@@ -486,6 +501,7 @@ describe("PATCH /api/admin/reservations/[reservationId]", () => {
       }),
     ).resolves.toBe(1);
 
+    notifyReservationEvent.mockClear();
     const first = await PATCH(
       patchRequestFor(created.reservation.id, "cancelled"),
       contextFor(created.reservation.id),
@@ -502,6 +518,15 @@ describe("PATCH /api/admin/reservations/[reservationId]", () => {
     expect(first.status).toBe(200);
     expect(second.status).toBe(200);
     expect(secondBody.status).toBe("unchanged");
+    // 실제 취소(첫 요청)에서만 운영 Slack·고객 메일 알림을 한 번 보낸다.
+    expect(notifyReservationEvent).toHaveBeenCalledTimes(1);
+    expect(notifyReservationEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "cancelled",
+        gymName: TEST_GYM.name,
+        reservation: expect.objectContaining({ id: created.reservation.id }),
+      }),
+    );
     expect(secondBody.reservation?.status).toBe("cancelled");
     await expectReservationLockToBeCleared(created.reservation.id);
     await expect(

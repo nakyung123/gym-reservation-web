@@ -264,7 +264,8 @@ export function isReservation(value: unknown): value is Reservation {
     Number.isFinite(candidate.price) &&
     (candidate.status === "reserved" ||
       candidate.status === "cancelled" ||
-      candidate.status === "used") &&
+      candidate.status === "used" ||
+      candidate.status === "no_show") &&
     // paymentMethod는 결제수단 도입 이전 데이터를 위해 미전송(undefined)/null도 허용한다.
     (candidate.paymentMethod === undefined ||
       candidate.paymentMethod === null ||

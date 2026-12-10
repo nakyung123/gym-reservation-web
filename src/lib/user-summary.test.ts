@@ -15,6 +15,7 @@ describe("isUserSummary", () => {
           reserved: 1,
           cancelled: 0,
           used: 0,
+          no_show: 0,
         },
         favorites: {
           activeGymCount: 2,
@@ -31,6 +32,7 @@ describe("isUserSummary", () => {
           reserved: 1,
           cancelled: 0,
           used: 0,
+          no_show: 0,
         },
         favorites: {
           activeGymCount: 2,
@@ -43,7 +45,7 @@ describe("isUserSummary", () => {
   it("시설별 예약 횟수가 없거나 형식이 틀리면 거부한다", () => {
     const base = {
       userId: "user-a",
-      reservations: { total: 0, reserved: 0, cancelled: 0, used: 0 },
+      reservations: { total: 0, reserved: 0, cancelled: 0, used: 0, no_show: 0 },
       favorites: { activeGymCount: 0 },
     };
 
@@ -73,6 +75,7 @@ describe("addReservationStatusCount", () => {
       reserved: 2,
       cancelled: 1,
       used: 0,
+      no_show: 0,
     });
   });
 
