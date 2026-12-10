@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { gymRepository } from "@/lib/gym-repository-provider";
+import { cachedGymRepository } from "@/lib/server/cached-gym-repository";
 import { getGymThumbnail } from "@/lib/gym-utils";
 import { GymDetailView } from "@/components/gym/gym-detail-view";
 
@@ -10,14 +10,14 @@ type GymDetailPageProps = {
 };
 
 export async function generateStaticParams() {
-  const gyms = await gymRepository.list();
+  const gyms = await cachedGymRepository.list();
 
   return gyms.map((gym) => ({ id: gym.id }));
 }
 
 export default async function GymDetailPage({ params }: GymDetailPageProps) {
   const { id } = await params;
-  const gym = await gymRepository.findById(id);
+  const gym = await cachedGymRepository.findById(id);
 
   if (!gym) {
     notFound();

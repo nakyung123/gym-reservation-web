@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { VocDetailView } from "@/components/voc/voc-detail-view";
-import { gymRepository } from "@/lib/gym-repository-provider";
+import { cachedGymRepository } from "@/lib/server/cached-gym-repository";
 
 export const metadata: Metadata = {
   title: "문의 상세 — 서울체육예약",
@@ -14,7 +14,7 @@ type Params = { params: Promise<{ id: string }> };
 // 센터명 해석을 위해 시설 목록만 서버에서 넘긴다(본문/개인정보는 넘기지 않는다).
 export default async function VocDetailPage({ params }: Params) {
   const { id } = await params;
-  const gyms = await gymRepository.list();
+  const gyms = await cachedGymRepository.list();
 
   return (
     <main className="mx-auto w-full max-w-[1440px] px-5 py-10 sm:px-8 sm:py-12">

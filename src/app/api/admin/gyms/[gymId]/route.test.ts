@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PATCH } from "@/app/api/admin/gyms/[gymId]/route";
 import { verifyAdminTokenFromRequest } from "@/lib/server/admin-auth";
+import { invalidateGymCache } from "@/lib/server/cached-gym-repository";
 import {
   cancelReservationAsAdminInDb,
   createReservationInDb,
@@ -13,6 +14,11 @@ import { TEST_GYM, futureDate } from "@tests/setup-db";
 
 vi.mock("@/lib/server/admin-auth", () => ({
   verifyAdminTokenFromRequest: vi.fn(),
+}));
+
+// 사용자 화면 체육관 캐시 만료는 Next 요청 밖(vitest)에서 동작하지 않으므로 대역으로 호출 여부만 본다.
+vi.mock("@/lib/server/cached-gym-repository", () => ({
+  invalidateGymCache: vi.fn(),
 }));
 
 const ADMIN_BEARER = "Bearer admin-test-id-token";
@@ -60,6 +66,7 @@ function setAdminAuthError(status: 401 | 403, message: string) {
 describe("PATCH /api/admin/gyms/[gymId]", () => {
   beforeEach(() => {
     setAdminAuthOk();
+    vi.mocked(invalidateGymCache).mockClear();
   });
 
   afterEach(() => {
@@ -86,6 +93,7 @@ describe("PATCH /api/admin/gyms/[gymId]", () => {
     });
     expect(row.name).toBe("수정된 테스트 체육관");
     expect(row.basePrice).toBe(13000);
+    expect(invalidateGymCache).toHaveBeenCalledTimes(1);
   });
 
   it("시설 수정 시 audit 로그를 남긴다", async () => {
@@ -198,6 +206,7 @@ describe("PATCH /api/admin/gyms/[gymId]", () => {
     expect(response.status).toBe(404);
     expect(body.status).toBe("not-found");
     expect(body.message).toBe("수정할 시설을 찾을 수 없습니다.");
+    expect(invalidateGymCache).not.toHaveBeenCalled();
   });
 
   it("예약 완료 상태의 예약이 남아 있으면 비활성화를 거부한다", async () => {
