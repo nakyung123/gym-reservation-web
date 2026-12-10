@@ -862,6 +862,18 @@ export async function getAdminReservationById(
   return row ? toDomainReservation(row) : null;
 }
 
+// 현장 체크인 6자리 코드 대조용: 주어진 날짜(KST "YYYY-MM-DD")의 예약 완료 상태 예약.
+// idx_res_date_status 인덱스를 탄다. 체크인 구간 판정은 호출 측(checkin-service)이 한다.
+export async function listReservedReservationsOnDates(
+  dates: readonly string[],
+): Promise<Reservation[]> {
+  if (dates.length === 0) return [];
+  const rows = await prisma.reservation.findMany({
+    where: { status: "reserved", date: { in: [...dates] } },
+  });
+  return rows.map(toDomainReservation);
+}
+
 export type AdminReservationOverview = {
   date: string;
   reservations: {

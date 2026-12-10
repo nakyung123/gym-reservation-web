@@ -26,12 +26,6 @@ const cancellationMessages: Record<
   used: "이미 이용 완료된 예약은 취소할 수 없습니다.",
 };
 
-// QR 체크인 팝업의 QR payload. 예약 id에서 파생한 표시용 값으로, 서버 검증 플로우는 없다
-// (현장 시각 확인용 — 알려진 한계). 화면에 텍스트로 노출하지 않는다.
-export function getReservationEntryCode(reservation: Pick<Reservation, "id">) {
-  return reservation.id.slice(0, 10).toUpperCase();
-}
-
 export function createUserReservationDetail(
   reservation: Reservation,
   {

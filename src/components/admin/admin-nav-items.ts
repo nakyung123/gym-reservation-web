@@ -12,6 +12,7 @@ export type AdminNavIcon =
   | "dashboard"
   | "gym"
   | "reservation"
+  | "checkin"
   | "slot"
   | "customer"
   | "inquiry"
@@ -48,6 +49,13 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     description: "예약 목록을 조회하고 이용 완료 또는 관리자 취소를 처리합니다.",
     group: "운영",
     icon: "reservation",
+  },
+  {
+    href: "/admin/checkin",
+    title: "현장 체크인",
+    description: "고객 QR을 카메라로 스캔하거나 6자리 코드를 입력해 입장을 확인합니다.",
+    group: "운영",
+    icon: "checkin",
   },
   {
     href: "/admin/reservation-slots",

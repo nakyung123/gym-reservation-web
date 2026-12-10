@@ -75,6 +75,9 @@ export default defineConfig({
       "src/lib/server/firebase-password-verify.test.ts",
       // 화면용 체육관 읽기 캐시: provider 경유·태그/만료 옵션·만료 실패 격리. next/cache·provider 모킹, DB 무관.
       "src/lib/server/cached-gym-repository.test.ts",
+      // 현장 QR 체크인: 토큰 서명·만료·코드 대조(키는 stubEnv), 체크인 구간(KST)·형식 검사. DB 무관.
+      "src/lib/server/checkin-token.test.ts",
+      "src/lib/checkin-rules.test.ts",
     ],
   },
   resolve: {
