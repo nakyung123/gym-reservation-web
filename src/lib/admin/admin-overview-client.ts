@@ -10,6 +10,7 @@ export type AdminReservationOverview = {
     reserved: number;
     cancelled: number;
     used: number;
+    no_show: number;
   };
   revenue: {
     expected: number;
@@ -35,6 +36,7 @@ export type AdminReservationTrendPoint = {
   reserved: number;
   cancelled: number;
   used: number;
+  no_show: number;
 };
 
 export type AdminOverviewTrendResult =
@@ -66,6 +68,7 @@ function isAdminReservationOverview(
     isNumber(reservations.reserved) &&
     isNumber(reservations.cancelled) &&
     isNumber(reservations.used) &&
+    isNumber(reservations.no_show) &&
     Boolean(revenue) &&
     typeof revenue === "object" &&
     isNumber(revenue.expected) &&
@@ -92,7 +95,8 @@ function isAdminReservationTrendPoint(
     typeof candidate.date === "string" &&
     isNumber(candidate.reserved) &&
     isNumber(candidate.cancelled) &&
-    isNumber(candidate.used)
+    isNumber(candidate.used) &&
+    isNumber(candidate.no_show)
   );
 }
 

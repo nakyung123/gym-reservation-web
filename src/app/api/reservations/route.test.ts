@@ -305,7 +305,9 @@ describe("GET /api/reservations", () => {
   it("예약 목록 조회 중 서버 오류가 발생하면 500을 반환한다", async () => {
     verifyIdToken.mockResolvedValue({ uid: "list-error-route-user" });
     vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.spyOn(prisma.reservation, "findMany").mockRejectedValueOnce(
+    // DB가 계속 응답하지 않는 상황. 조회 전 미이용 정리도 같은 호출을 쓰므로 한 번만 실패시키면
+    // 정리 단계가 그 실패를 가져가(정리 실패는 조회를 막지 않음) 목록은 성공해 버린다.
+    vi.spyOn(prisma.reservation, "findMany").mockRejectedValue(
       new Error("database offline"),
     );
 
@@ -381,6 +383,8 @@ describe("POST /api/reservations", () => {
       sport: "배드민턴",
       date,
       time: "10:00",
+      // 고객 메일용 예약 본체도 함께 넘긴다.
+      reservation: expect.objectContaining({ userId: expect.any(String) }),
     });
 
     const slot = await prisma.reservationSlot.findUniqueOrThrow({

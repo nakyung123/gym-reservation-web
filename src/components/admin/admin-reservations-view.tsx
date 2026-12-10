@@ -461,6 +461,7 @@ export function AdminReservationsView({ gyms }: AdminReservationsViewProps) {
               <p className="mt-1 text-[13px] tabular-nums text-muted">
                 {reservationStatusLabel.reserved} {statusCounts.reserved}건 ·{" "}
                 {reservationStatusLabel.used} {statusCounts.used}건 ·{" "}
+                {reservationStatusLabel.no_show} {statusCounts.no_show}건 ·{" "}
                 {reservationStatusLabel.cancelled} {statusCounts.cancelled}건
               </p>
             ) : (

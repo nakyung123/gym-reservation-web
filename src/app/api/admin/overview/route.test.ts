@@ -121,6 +121,7 @@ describe("GET /api/admin/overview", () => {
         total: 3,
         reserved: 1,
         used: 1,
+        no_show: 0,
         cancelled: 1,
       },
       revenue: {

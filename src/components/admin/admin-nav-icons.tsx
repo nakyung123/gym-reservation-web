@@ -26,6 +26,12 @@ const PATHS: Record<AdminNavIcon, React.ReactNode> = {
       <path d="M8 3v4M16 3v4M3 11h18" />
     </>
   ),
+  checkin: (
+    <>
+      <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" />
+      <path d="M8 12.5l2.5 2.5L16 9.5" />
+    </>
+  ),
   slot: (
     <>
       <circle cx="12" cy="12" r="9" />

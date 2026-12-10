@@ -13,6 +13,7 @@ describe("getUserSummary", () => {
         reserved: 0,
         cancelled: 0,
         used: 0,
+        no_show: 0,
       },
       favorites: {
         activeGymCount: 0,
@@ -94,6 +95,7 @@ describe("getUserSummary", () => {
         reserved: 1,
         cancelled: 1,
         used: 1,
+        no_show: 0,
       },
       favorites: {
         activeGymCount: 1,

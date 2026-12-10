@@ -29,6 +29,7 @@
 | `/admin/reservations` | 예약 목록 조회와 상태 변경 |
 | `/admin/reservation-slots` | 날짜, 종목, 시간대별 슬롯 관리 |
 | `/admin/gyms` | 시설 추가, 수정, 활성/비활성 관리 |
+| `/admin/checkin` | 현장 체크인(카메라 QR 스캔·6자리 코드 입력 → 이용 완료) |
 | `GET /api/admin/overview` | 관리자 대시보드 요약 |
 | `GET /api/admin/gyms` | 관리자 시설 목록 조회 |
 | `POST /api/admin/gyms` | 관리자 시설 생성 |
@@ -37,6 +38,7 @@
 | `PATCH /api/admin/reservations/[reservationId]` | 관리자 예약 이용 완료/취소 |
 | `PATCH /api/admin/reservation-slots` | 관리자 슬롯 단건 변경 |
 | `PATCH /api/admin/reservation-slots/bulk` | 관리자 슬롯 일괄 변경 |
+| `POST /api/admin/checkin` | 현장 체크인. `{ token }`(QR) 또는 `{ code }`(6자리) → 이용 완료, 재스캔은 `already-checked-in` |
 
 ## 인증과 사용자 API
 
@@ -64,6 +66,7 @@
 | `POST /api/reservations` | 예약 생성 |
 | `GET /api/reservations/[reservationId]` | 내 예약 상세 조회 |
 | `DELETE /api/reservations/[reservationId]` | 내 예약 취소 |
+| `GET /api/reservations/[reservationId]/checkin-token` | 체크인 QR 토큰·6자리 코드 발급(시작 30분 전~종료, 30초마다 갱신) |
 | `GET /api/favorites` | 내 즐겨찾기 목록 조회 |
 | `PUT /api/favorites/[gymId]` | 즐겨찾기 추가 |
 | `DELETE /api/favorites/[gymId]` | 즐겨찾기 제거 |

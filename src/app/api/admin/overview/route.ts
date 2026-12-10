@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { isValidReservationDateValue } from "@/lib/reservation-rules";
 import { verifyAdminTokenFromRequest } from "@/lib/server/admin-auth";
 import { serverErrorResponse } from "@/lib/server/api-error-response";
+import { sweepNoShowsBeforeRead } from "@/lib/server/no-show-sweep";
 import { getAdminReservationOverview } from "@/lib/server/db-reservation-repository";
 import {
   checkRateLimit,
@@ -32,6 +33,8 @@ export async function GET(request: NextRequest) {
       { status: 400 },
     );
   }
+
+  await sweepNoShowsBeforeRead({ dates: [date] }, "admin overview");
 
   let overview: Awaited<ReturnType<typeof getAdminReservationOverview>>;
   try {

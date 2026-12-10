@@ -10,7 +10,7 @@ import { prisma } from "@/lib/server/prisma-client";
 
 // 매출/정산 집계의 단일 기준점.
 // per-reservation 매출 SSOT는 reservation.price(예약 시점 getGymSportPrice 스냅샷)다.
-// expected = status in [reserved, used] 의 합, used = status = used 의 합.
+// expected = status in [reserved, used, no_show] 의 합, used = status = used 의 합.
 // 취소(cancelled)는 매출에 포함하지 않는다. 단일 날짜 운영 요약(getAdminReservationOverview)과
 // 동일한 정의를 기간/시설 축으로 확장한 것이다.
 //
@@ -19,7 +19,7 @@ import { prisma } from "@/lib/server/prisma-client";
 //    반드시 데모를 제외해야 한다 — daily-report.ts의 EXCLUDE_DEMO(id NOT startsWith demo-rev-) 패턴 참고.
 
 function emptyCounts(): RevenueReservationCounts {
-  return { total: 0, reserved: 0, cancelled: 0, used: 0 };
+  return { total: 0, reserved: 0, cancelled: 0, used: 0, no_show: 0 };
 }
 
 type GymAccumulator = {
@@ -66,7 +66,8 @@ export async function getRevenueSummary(input: {
     totalCounts[row.status] += count;
     totalCounts.total += count;
 
-    if (row.status === "reserved" || row.status === "used") {
+    // 미이용(no_show)도 결제는 끝난 예약이라 전망에 넣는다. 정산 기준은 used만.
+    if (row.status === "reserved" || row.status === "used" || row.status === "no_show") {
       entry.expected += priceSum;
       totalExpected += priceSum;
     }

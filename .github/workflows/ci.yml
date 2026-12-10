@@ -87,3 +87,86 @@ jobs:
           # Vercel/운영 빌드는 이 값을 설정하지 않아 fail-fast 가드를 유지한다.
           SKIP_ADMIN_ENV_CHECK: "1"
         run: npm run build
+
+  e2e:
+    name: E2E (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: gym_reservation_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d gym_reservation_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    # 실제 Firebase 대신 Auth 에뮬레이터(demo- 프로젝트)를 쓴다. 모든 값이 테스트 전용이라 Secret이 필요 없다.
+    # 운영 빌드(VERCEL_ENV=production)에 에뮬레이터 변수가 들어가면 scripts/check-admin-env.mjs 가 막는다.
+    env:
+      NEXT_PUBLIC_FIREBASE_API_KEY: e2e-fake-api-key
+      NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: demo-gym-e2e.firebaseapp.com
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: demo-gym-e2e
+      NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: demo-gym-e2e.appspot.com
+      NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: "000000000000"
+      NEXT_PUBLIC_FIREBASE_APP_ID: 1:000000000000:web:e2e
+      NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST: 127.0.0.1:9099
+      FIREBASE_AUTH_EMULATOR_HOST: 127.0.0.1:9099
+      NEXT_PUBLIC_GYM_DATA_BACKEND: db
+      NEXT_PUBLIC_FAVORITE_DATA_BACKEND: db
+      NEXT_PUBLIC_RESERVATION_DATA_BACKEND: db
+      PAYMENT_PROVIDER: none
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/gym_reservation_e2e?schema=public
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/gym_reservation_e2e?schema=public
+      ADMIN_PAGE_USER: e2e-admin
+      ADMIN_PAGE_PASSWORD: e2e-admin-password
+      RATE_LIMIT_HMAC_SECRET: e2e-rate-limit-secret-0123456789
+      CHECKIN_TOKEN_SECRET: e2e-checkin-token-secret-0123456789abcdef
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Apply migrations and seed E2E gyms
+        run: |
+          npx prisma migrate deploy
+          node e2e/seed.mjs
+
+      - name: Build
+        run: npm run build
+
+      # Auth 에뮬레이터를 띄운 채로 테스트를 돌리고, 끝나면 함께 내린다.
+      - name: Run E2E
+        run: >-
+          npx -y firebase-tools@14 emulators:exec
+          --only auth --project demo-gym-e2e --config e2e/firebase.json
+          "npx playwright test"
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

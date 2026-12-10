@@ -43,7 +43,8 @@ export function ReservationsPanel({
   const gymsById = useMemo(() => new Map(gyms.map((g) => [g.id, g])), [gyms]);
 
   // QR 보기 클릭 시 페이지 이동 없이 띄울 QR 체크인 팝업의 대상 예약.
-  // 시간 제한 없이 즉시 열고, 팝업이 10초 카운트다운 후 자동으로 닫힌다(입장 순간 노출).
+  // 팝업은 언제든 열 수 있고, 체크인 가능 시간(시작 30분 전~종료)에만 서버가 QR을 발급한다.
+  // 열려 있는 동안 QR은 30초마다 새로 바뀐다(reservation-qr-modal).
   const [qrReservation, setQrReservation] = useState<Reservation | null>(null);
 
   const handleQrClick = (reservation: Reservation) => {
