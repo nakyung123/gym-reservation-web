@@ -107,7 +107,7 @@ describe("GET /api/reservations status filter", () => {
 
     expect(response.status).toBe(400);
     expect(body.message).toBe(
-      "status는 reserved, cancelled, used 중 하나여야 합니다.",
+      "status는 reserved, cancelled, used, no_show 중 하나여야 합니다.",
     );
   });
 });

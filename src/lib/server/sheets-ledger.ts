@@ -118,6 +118,7 @@ export function computeLedgerSummary(
     if (reservation.status === "used") usedCount += 1;
     else if (reservation.status === "reserved") reservedCount += 1;
     else if (reservation.status === "cancelled") cancelledCount += 1;
+    // 미이용(no_show)은 별도 열이 없어 어느 건수에도 넣지 않는다(정산액에도 들어가지 않음).
 
     if (periodFrom === "" || reservation.date < periodFrom)
       periodFrom = reservation.date;

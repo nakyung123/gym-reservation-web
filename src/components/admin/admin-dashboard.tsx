@@ -257,7 +257,7 @@ export function AdminDashboard() {
           <StatCell
             label="이용 완료"
             value={`${overview.reservations.used}건`}
-            sub={`취소 ${overview.reservations.cancelled} · 취소율 ${
+            sub={`미이용 ${overview.reservations.no_show} · 취소 ${overview.reservations.cancelled} · 취소율 ${
               getCancellationRateLabel(overview) ?? "—"
             }`}
           />
@@ -456,7 +456,7 @@ function StatCell({
   );
 }
 
-// 예약 상태 → 실시간 활동 표기(라벨·아이콘·톤). 취소만 경고(빨강 틴트), 나머지는 퍼플.
+// 예약 상태 → 실시간 활동 표기(라벨·아이콘·톤). 취소·미이용은 경고(빨강 틴트), 나머지는 퍼플.
 const ACTIVITY_META: Record<
   Reservation["status"],
   { label: string; warn: boolean; path: string }
@@ -464,6 +464,7 @@ const ACTIVITY_META: Record<
   reserved: { label: "예약 등록", warn: false, path: "M12 5v14M5 12h14" },
   used: { label: "이용 완료", warn: false, path: "M20 6L9 17l-5-5" },
   cancelled: { label: "예약 취소", warn: true, path: "M6 6l12 12M18 6L6 18" },
+  no_show: { label: "미이용", warn: true, path: "M12 8v4M12 16h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18" },
 };
 
 /**

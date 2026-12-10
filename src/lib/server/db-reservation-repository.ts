@@ -22,6 +22,8 @@ import {
 } from "@/lib/sport-capacity";
 import { ADMIN_RESERVATION_SLOT_BULK_TARGET_LIMIT } from "@/lib/admin/admin-reservation-slot-policy";
 import type { AdminReservationTrendPoint } from "@/lib/admin/admin-overview-client";
+import { checkCheckinWindow } from "@/lib/checkin-rules";
+import { kstDateString } from "@/lib/server/daily-report-format";
 import { toDomainGym } from "@/lib/server/db-gym-mapper";
 import { getPaymentProviderByName } from "@/lib/server/payment/payment-config";
 import {
@@ -862,6 +864,85 @@ export async function getAdminReservationById(
   return row ? toDomainReservation(row) : null;
 }
 
+// 미이용(노쇼) 정리: 체크인 없이 체크인 마감(이용 종료 시각)이 지난 "예약 완료" 예약을 no_show로 바꾼다.
+//
+// 같은 시각으로 몇 번을 불러도 결과가 같다(멱등). 그래서 하루 한 번 크론(전체)과 목록 조회
+// (사용자 본인·관리자 날짜 범위)에서 함께 부른다. Vercel Hobby 크론이 하루 한 번이라, 목록을 볼 때
+// 그 범위만 바로 정리해야 오후에 지난 예약이 다음 날까지 "예약 완료"로 남지 않는다.
+//
+// - 환불 진행 중(refund_pending)인 예약은 건드리지 않는다. 환불이 끝나면 취소로 닫힌다.
+// - 슬롯 정원(reservedCount)은 이용 완료와 같이 그대로 둔다(지난 시간이라 다시 팔 수 없다).
+// - 같은 사용자의 중복 예약을 막는 잠금(reservation_locks)은 이용 완료와 같이 푼다.
+// - 상태 갱신은 "아직 reserved인 행"에만 적용해, 그 사이 체크인·취소된 예약을 덮어쓰지 않는다.
+export type MarkNoShowScope = {
+  now?: Date;
+  userId?: string;
+  dates?: readonly string[];
+};
+
+export async function markNoShowReservationsInDb({
+  now = new Date(),
+  userId,
+  dates,
+}: MarkNoShowScope = {}): Promise<{ markedCount: number }> {
+  // 체크인 마감은 이용 시작 1시간 뒤라, 오늘(KST) 이후 날짜의 예약은 아직 대상이 아니다.
+  const today = kstDateString(now);
+  let dateFilter: { in: string[] } | { lte: string } = { lte: today };
+  if (dates && dates.length > 0) {
+    const pastOrToday = dates.filter((date) => date <= today);
+    if (pastOrToday.length === 0) {
+      return { markedCount: 0 };
+    }
+    dateFilter = { in: pastOrToday };
+  }
+
+  const candidates = await prisma.reservation.findMany({
+    where: {
+      status: "reserved",
+      date: dateFilter,
+      ...(userId ? { userId } : {}),
+    },
+    select: { id: true, date: true, time: true },
+  });
+  const expiredIds = candidates
+    .filter((row) => {
+      const window = checkCheckinWindow(row, now);
+      return !window.ok && window.reason === "too-late";
+    })
+    .map((row) => row.id);
+  if (expiredIds.length === 0) {
+    return { markedCount: 0 };
+  }
+
+  const refunding = await prisma.payment.findMany({
+    where: { reservationId: { in: expiredIds }, status: "refund_pending" },
+    select: { reservationId: true },
+  });
+  const refundingIds = new Set(refunding.map((row) => row.reservationId));
+  const targetIds = expiredIds.filter((id) => !refundingIds.has(id));
+  if (targetIds.length === 0) {
+    return { markedCount: 0 };
+  }
+
+  const markedCount = await prisma.$transaction(async (tx) => {
+    const changed = await tx.reservation.updateMany({
+      where: { id: { in: targetIds }, status: "reserved" },
+      data: { status: "no_show" },
+    });
+    if (changed.count > 0) {
+      await tx.reservationLock.deleteMany({
+        where: {
+          reservationId: { in: targetIds },
+          reservation: { status: "no_show" },
+        },
+      });
+    }
+    return changed.count;
+  });
+
+  return { markedCount };
+}
+
 // 현장 체크인 6자리 코드 대조용: 주어진 날짜(KST "YYYY-MM-DD")의 예약 완료 상태 예약.
 // idx_res_date_status 인덱스를 탄다. 체크인 구간 판정은 호출 측(checkin-service)이 한다.
 export async function listReservedReservationsOnDates(
@@ -881,6 +962,7 @@ export type AdminReservationOverview = {
     reserved: number;
     cancelled: number;
     used: number;
+    no_show: number;
   };
   revenue: {
     expected: number;
@@ -918,7 +1000,8 @@ export async function getAdminReservationOverview(
       prisma.reservation.aggregate({
         where: {
           date,
-          status: { in: ["reserved", "used"] },
+          // 미이용(no_show)도 결제는 끝난 예약이라 전망 매출에 넣는다(정산 기준은 used만).
+          status: { in: ["reserved", "used", "no_show"] },
           ...demoFilter,
         },
         _sum: { price: true },
@@ -946,6 +1029,7 @@ export async function getAdminReservationOverview(
     reserved: 0,
     cancelled: 0,
     used: 0,
+    no_show: 0,
   };
 
   reservationRows.forEach((row) => {
@@ -1020,7 +1104,7 @@ export async function getAdminReservationDailyTrend(
   const byDate = new Map<string, AdminReservationTrendPoint>(
     enumerateDateRange(from, to).map((date) => [
       date,
-      { date, reserved: 0, cancelled: 0, used: 0 },
+      { date, reserved: 0, cancelled: 0, used: 0, no_show: 0 },
     ]),
   );
 
@@ -1575,12 +1659,13 @@ export async function markReservationUsedInDb(
     };
   }
 
-  if (target.status !== "reserved") {
+  // 미이용(no_show)도 이용 완료로 바로잡을 수 있다(직원이 체크인 스캔을 빠뜨린 경우).
+  if (target.status !== "reserved" && target.status !== "no_show") {
     return {
       ok: false,
       status: "not-usable",
       reservation: domainTarget,
-      message: "예약 완료 상태의 예약만 이용 완료 처리할 수 있습니다.",
+      message: "예약 완료·미이용 상태의 예약만 이용 완료 처리할 수 있습니다.",
     };
   }
 
@@ -1602,7 +1687,7 @@ export async function markReservationUsedInDb(
 
   const result = await prisma.$transaction(async (tx) => {
     const changed = await tx.reservation.updateMany({
-      where: { id: reservationId, status: "reserved" },
+      where: { id: reservationId, status: { in: ["reserved", "no_show"] } },
       data: { status: "used" },
     });
 
@@ -1657,7 +1742,7 @@ export async function markReservationUsedInDb(
       ok: false,
       status: "not-usable",
       reservation,
-      message: "예약 완료 상태의 예약만 이용 완료 처리할 수 있습니다.",
+      message: "예약 완료·미이용 상태의 예약만 이용 완료 처리할 수 있습니다.",
     };
   }
 

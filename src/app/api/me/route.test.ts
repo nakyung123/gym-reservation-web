@@ -66,6 +66,7 @@ describe("GET /api/me", () => {
         reserved: 1,
         cancelled: 0,
         used: 0,
+        no_show: 0,
       },
       favorites: {
         activeGymCount: 1,

@@ -1259,6 +1259,7 @@ describe("getAdminReservationOverview", () => {
       reserved: 1,
       cancelled: 1,
       used: 1,
+      no_show: 0,
     });
     expect(overview.revenue).toEqual({
       expected: 24000,
@@ -1300,8 +1301,8 @@ describe("getAdminReservationDailyTrend", () => {
     const trend = await getAdminReservationDailyTrend(from, date);
 
     expect(trend).toEqual([
-      { date: from, reserved: 0, cancelled: 0, used: 0 },
-      { date, reserved: 1, cancelled: 1, used: 0 },
+      { date: from, reserved: 0, cancelled: 0, used: 0, no_show: 0 },
+      { date, reserved: 1, cancelled: 1, used: 0, no_show: 0 },
     ]);
   });
 
@@ -1312,9 +1313,9 @@ describe("getAdminReservationDailyTrend", () => {
     );
 
     expect(trend).toEqual([
-      { date: "2099-01-01", reserved: 0, cancelled: 0, used: 0 },
-      { date: "2099-01-02", reserved: 0, cancelled: 0, used: 0 },
-      { date: "2099-01-03", reserved: 0, cancelled: 0, used: 0 },
+      { date: "2099-01-01", reserved: 0, cancelled: 0, used: 0, no_show: 0 },
+      { date: "2099-01-02", reserved: 0, cancelled: 0, used: 0, no_show: 0 },
+      { date: "2099-01-03", reserved: 0, cancelled: 0, used: 0, no_show: 0 },
     ]);
   });
 });
@@ -1548,7 +1549,7 @@ describe("markReservationUsedInDb", () => {
       expect(result.status).toBe("not-usable");
       expect(result.reservation?.status).toBe("cancelled");
       expect(result.message).toBe(
-        "예약 완료 상태의 예약만 이용 완료 처리할 수 있습니다.",
+        "예약 완료·미이용 상태의 예약만 이용 완료 처리할 수 있습니다.",
       );
       expect(deleteMany).not.toHaveBeenCalled();
     } finally {

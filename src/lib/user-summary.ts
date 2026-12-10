@@ -42,7 +42,8 @@ export function isUserReservationSummary(
     isCount(candidate.total) &&
     isCount(candidate.reserved) &&
     isCount(candidate.cancelled) &&
-    isCount(candidate.used)
+    isCount(candidate.used) &&
+    isCount(candidate.no_show)
   );
 }
 
@@ -80,6 +81,7 @@ export function createEmptyUserReservationSummary(): UserReservationSummary {
     reserved: 0,
     cancelled: 0,
     used: 0,
+    no_show: 0,
   };
 }
 

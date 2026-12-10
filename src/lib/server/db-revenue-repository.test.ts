@@ -73,6 +73,7 @@ describe("getRevenueSummary", () => {
       reserved: 1,
       cancelled: 1,
       used: 2,
+      no_show: 0,
     });
     expect(summary.revenue).toEqual({
       expected: reserved.price + usedOnDate1.price + usedOnDate2.price,
@@ -83,7 +84,7 @@ describe("getRevenueSummary", () => {
     expect(summary.gyms[0]).toEqual({
       gymId: TEST_GYM.id,
       gymName: TEST_GYM.name,
-      counts: { total: 4, reserved: 1, cancelled: 1, used: 2 },
+      counts: { total: 4, reserved: 1, cancelled: 1, used: 2, no_show: 0 },
       revenue: {
         expected: reserved.price + usedOnDate1.price + usedOnDate2.price,
         used: usedOnDate1.price + usedOnDate2.price,
@@ -117,6 +118,7 @@ describe("getRevenueSummary", () => {
       reserved: 1,
       cancelled: 0,
       used: 0,
+      no_show: 0,
     });
     expect(summary.revenue).toEqual({ expected: 12000, used: 0 });
     expect(summary.gyms).toHaveLength(1);
@@ -133,6 +135,7 @@ describe("getRevenueSummary", () => {
       reserved: 0,
       cancelled: 0,
       used: 0,
+      no_show: 0,
     });
     expect(summary.revenue).toEqual({ expected: 0, used: 0 });
     expect(summary.gyms).toEqual([]);

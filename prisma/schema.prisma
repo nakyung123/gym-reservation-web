@@ -84,7 +84,7 @@ model UserProfile {
   @@map("user_profiles")
 }
 
-// 예약 본체. status: reserved | cancelled | used.
+// 예약 본체. status: reserved | cancelled | used | no_show(체크인 없이 이용 종료 시각이 지남).
 // activeKey는 (userId, gymId, sport, date, time) 인코딩으로 만들어진 중복 방지 키.
 model Reservation {
   id        String           @id @db.VarChar(64)
