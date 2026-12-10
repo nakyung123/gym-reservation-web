@@ -14,11 +14,13 @@ import {
   type FakePaymentProvider,
 } from "@tests/fake-payment-provider";
 
-const { verifyIdToken, notifyReservationEvent, fakeHolder } = vi.hoisted(() => ({
-  verifyIdToken: vi.fn(),
-  notifyReservationEvent: vi.fn(),
-  fakeHolder: { current: null as FakePaymentProvider | null },
-}));
+const { verifyIdToken, notifyReservationEvent, notifyPaymentAttention, fakeHolder } =
+  vi.hoisted(() => ({
+    verifyIdToken: vi.fn(),
+    notifyReservationEvent: vi.fn(),
+    notifyPaymentAttention: vi.fn(),
+    fakeHolder: { current: null as FakePaymentProvider | null },
+  }));
 
 vi.mock("@/lib/server/firebase-admin", () => ({
   getAdminAuth: () => ({ verifyIdToken }),
@@ -73,6 +75,7 @@ async function createPaidReservationAt(
 }
 
 vi.mock("@/lib/server/reservation-notify", () => ({ notifyReservationEvent }));
+vi.mock("@/lib/server/payment-attention-notify", () => ({ notifyPaymentAttention }));
 
 // after()를 즉시 실행으로 대체 → 응답 후 콜백(알림)을 테스트에서 동기로 관찰한다.
 vi.mock("next/server", async (importOriginal) => {
@@ -332,6 +335,7 @@ describe("DELETE /api/reservations/[reservationId]", () => {
   beforeEach(() => {
     verifyIdToken.mockReset();
     notifyReservationEvent.mockReset();
+    notifyPaymentAttention.mockReset();
   });
 
   afterEach(() => {
@@ -606,6 +610,12 @@ describe("DELETE /api/reservations/[reservationId]", () => {
 
       expect(failed.status).toBe(502);
       expect(failedBody.status).toBe("refund-failed");
+      // 환불 대기로 남는 결제는 운영자에게 알린다(개인정보 없이 예약 id만).
+      expect(notifyPaymentAttention).toHaveBeenCalledTimes(1);
+      expect(notifyPaymentAttention).toHaveBeenCalledWith({
+        kind: "refund-failed",
+        reservationId: reservation.id,
+      });
       expect(typeof failedBody.message).toBe("string");
       expect(
         (await prisma.reservation.findUniqueOrThrow({ where: { id: reservation.id } })).status,
@@ -622,6 +632,8 @@ describe("DELETE /api/reservations/[reservationId]", () => {
       expect(
         (await prisma.payment.findUniqueOrThrow({ where: { id: orderId } })).status,
       ).toBe("refunded");
+      // 환불에 성공한 재시도는 알리지 않는다.
+      expect(notifyPaymentAttention).toHaveBeenCalledTimes(1);
     } finally {
       fakeHolder.current = null;
     }

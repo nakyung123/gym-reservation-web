@@ -12,6 +12,7 @@ import {
 import type { PaymentProvider } from "@/lib/server/payment/payment-provider";
 import { gymRepository } from "@/lib/gym-repository-provider";
 import { notifyReservationEvent } from "@/lib/server/reservation-notify";
+import { notifyPaymentAttention } from "@/lib/server/payment-attention-notify";
 
 export const dynamic = "force-dynamic";
 
@@ -129,6 +130,14 @@ export async function POST(request: NextRequest) {
     return Response.json(
       { status: result.status, reservation },
       { status: result.status === "confirmed" ? 201 : 200 },
+    );
+  }
+
+  if (result.status === "manual-refund-required") {
+    // 정리 cron이 다시 시도하지 않는 건이라 사람이 토스 관리자 화면에서 환불해야 한다. 운영자에게 알린다.
+    const paymentId = body.orderId;
+    after(() =>
+      notifyPaymentAttention({ kind: "manual-refund-required", paymentId }),
     );
   }
 

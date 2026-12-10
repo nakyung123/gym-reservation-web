@@ -10,6 +10,7 @@ import {
 } from "@/lib/server/db-reservation-repository";
 import { gymRepository } from "@/lib/gym-repository-provider";
 import { notifyReservationEvent } from "@/lib/server/reservation-notify";
+import { notifyPaymentAttention } from "@/lib/server/payment-attention-notify";
 import type { ReservationPayment } from "@/lib/payment";
 
 export const dynamic = "force-dynamic";
@@ -112,6 +113,10 @@ export async function DELETE(request: NextRequest, ctx: Context) {
     return Response.json({ message: result.message }, { status: 403 });
   }
   if (result.status === "refund-failed") {
+    // 결제가 환불 대기로 남는다. 운영자에게 알린다(응답 뒤에 보내고, 알림 실패는 응답에 영향 없음).
+    after(() =>
+      notifyPaymentAttention({ kind: "refund-failed", reservationId }),
+    );
     // 결제된 예약의 환불이 실패했다. 예약은 그대로이며, 같은 요청을 다시 보내면 같은 멱등키로 재시도된다.
     return Response.json(
       { status: result.status, message: result.message },

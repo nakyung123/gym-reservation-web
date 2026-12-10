@@ -1,9 +1,10 @@
-import type { NextRequest } from "next/server";
+import { after, type NextRequest } from "next/server";
 import {
   handlePaymentWebhook,
   type PaymentWebhookOutcome,
 } from "@/lib/server/db-payment-repository";
 import { reportServerError } from "@/lib/server/error-reporting";
+import { notifyPaymentAttention } from "@/lib/server/payment-attention-notify";
 import { getPaymentMode } from "@/lib/server/payment/payment-config";
 import {
   checkRateLimit,
@@ -90,6 +91,13 @@ export async function POST(request: NextRequest) {
     });
     reportServerError(error, "payment webhook");
     outcome = "error";
+  }
+
+  if (outcome === "needs-attention") {
+    // 예약을 자동으로 지우지 않는 건이라 운영자에게 알린다. 200으로 받으므로 토스가 다시 보내지 않아 한 번만 간다.
+    after(() =>
+      notifyPaymentAttention({ kind: "canceled-at-pg", paymentId: orderId }),
+    );
   }
 
   const status = STATUS_BY_OUTCOME[outcome];

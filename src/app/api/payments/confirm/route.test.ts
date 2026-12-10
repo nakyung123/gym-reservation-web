@@ -11,9 +11,10 @@ import {
   type FakePaymentProvider,
 } from "@tests/fake-payment-provider";
 
-const { verifyIdToken, notifyReservationEvent, fakeHolder } = vi.hoisted(() => ({
+const { verifyIdToken, notifyReservationEvent, notifyPaymentAttention, fakeHolder } = vi.hoisted(() => ({
   verifyIdToken: vi.fn(),
   notifyReservationEvent: vi.fn(),
+  notifyPaymentAttention: vi.fn(),
   fakeHolder: { current: null as FakePaymentProvider | null },
 }));
 
@@ -22,6 +23,7 @@ vi.mock("@/lib/server/firebase-admin", () => ({
 }));
 
 vi.mock("@/lib/server/reservation-notify", () => ({ notifyReservationEvent }));
+vi.mock("@/lib/server/payment-attention-notify", () => ({ notifyPaymentAttention }));
 
 // 실제 토스 대신 가짜 PG를 쓴다. 결제 모드 판단(getPaymentMode)은 실제 코드 그대로 둔다.
 vi.mock("@/lib/server/payment/payment-config", async (importOriginal) => {
@@ -92,6 +94,7 @@ describe("POST /api/payments/confirm", () => {
     verifyIdToken.mockReset();
     verifyIdToken.mockResolvedValue({ uid: USER });
     notifyReservationEvent.mockReset();
+    notifyPaymentAttention.mockReset();
     fakeHolder.current = createFakePaymentProvider();
     vi.stubEnv("PAYMENT_PROVIDER", "toss");
   });
@@ -242,6 +245,11 @@ describe("POST /api/payments/confirm", () => {
     expect(response.status).toBe(409);
     expect(body.status).toBe("manual-refund-required");
     expect(body.message).toContain("고객센터");
+    // 정리 cron이 다시 시도하지 않는 건이라 운영자에게 알린다.
+    expect(notifyPaymentAttention).toHaveBeenCalledWith({
+      kind: "manual-refund-required",
+      paymentId: prepared.orderId,
+    });
     expect(
       (await prisma.payment.findUniqueOrThrow({ where: { id: prepared.orderId } })).failureReason,
     ).toMatch(/^late-approval-refund-failed/);
