@@ -1,4 +1,5 @@
 import { markNoShowReservationsInDb } from "@/lib/server/db-reservation-repository";
+import { reportServerError } from "@/lib/server/error-reporting";
 import { safeEqualToken } from "@/lib/server/oauth/oauth-state";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +29,7 @@ export async function GET(request: Request): Promise<Response> {
     console.error("[cron no-show-sweep] failed", {
       name: error instanceof Error ? error.name : typeof error,
     });
+    reportServerError(error, "cron no-show-sweep");
     return Response.json(
       { ok: false, message: "미이용 정리 작업에 실패했습니다." },
       { status: 500 },
