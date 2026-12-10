@@ -2,14 +2,14 @@ import { FacilityCard } from "@/components/gym/facility-card";
 import { HomeEvents } from "@/components/home/home-events";
 import { HomeHero } from "@/components/home/home-hero";
 import { HomeQuickActions } from "@/components/home/home-quick-actions";
-import { gymRepository } from "@/lib/gym-repository-provider";
+import { cachedGymRepository } from "@/lib/server/cached-gym-repository";
 import { getTranslations } from "next-intl/server";
 
 // 홈은 섹션 컴포넌트를 순서대로 조립한다. 섹션 추가/삭제/순서 변경은 이 본문에서,
 // 각 섹션의 스타일/문구는 해당 컴포넌트에서 수정한다. (구조 유연성 우선)
 export default async function Home() {
   const t = await getTranslations("Home");
-  const gyms = await gymRepository.list();
+  const gyms = await cachedGymRepository.list();
   const recommendedGyms = gyms.slice(0, 3);
 
   return (

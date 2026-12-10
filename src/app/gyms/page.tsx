@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { GymDiscovery } from "@/components/gym/gym-discovery";
-import { gymRepository } from "@/lib/gym-repository-provider";
+import { cachedGymRepository } from "@/lib/server/cached-gym-repository";
 
 export default async function GymsPage({
   searchParams,
 }: {
   searchParams: Promise<{ sport?: string | string[] }>;
 }) {
-  const gyms = await gymRepository.list();
+  const gyms = await cachedGymRepository.list();
   const t = await getTranslations("Gyms");
   // 메가메뉴 '종목별'에서 넘어온 ?sport=<종목>을 초기 종목 필터로 전달한다.
   const sportParam = (await searchParams).sport;

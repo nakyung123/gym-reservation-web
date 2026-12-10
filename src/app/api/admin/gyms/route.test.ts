@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/admin/gyms/route";
 import { verifyAdminTokenFromRequest } from "@/lib/server/admin-auth";
+import { invalidateGymCache } from "@/lib/server/cached-gym-repository";
 import { updateAdminGym } from "@/lib/server/db-gym-admin-repository";
 import { prisma } from "@/lib/server/prisma-client";
 import type { AdminGym } from "@/types/domain";
@@ -9,6 +10,11 @@ import { TEST_GYM } from "@tests/setup-db";
 
 vi.mock("@/lib/server/admin-auth", () => ({
   verifyAdminTokenFromRequest: vi.fn(),
+}));
+
+// 사용자 화면 체육관 캐시 만료는 Next 요청 밖(vitest)에서 동작하지 않으므로 대역으로 호출 여부만 본다.
+vi.mock("@/lib/server/cached-gym-repository", () => ({
+  invalidateGymCache: vi.fn(),
 }));
 
 const ADMIN_BEARER = "Bearer admin-test-id-token";
@@ -127,6 +133,7 @@ describe("GET /api/admin/gyms", () => {
 describe("POST /api/admin/gyms", () => {
   beforeEach(() => {
     setAdminAuthOk();
+    vi.mocked(invalidateGymCache).mockClear();
   });
 
   afterEach(() => {
@@ -156,6 +163,7 @@ describe("POST /api/admin/gyms", () => {
     expect(row.sports.map((sport) => sport.sport).sort()).toEqual(
       [...newAdminGym.sports].sort(),
     );
+    expect(invalidateGymCache).toHaveBeenCalledTimes(1);
   });
 
   it("시설 생성 시 audit 로그를 남긴다", async () => {
@@ -247,6 +255,7 @@ describe("POST /api/admin/gyms", () => {
     expect(body.status).toBe("duplicate");
     expect(body.message).toBe("이미 같은 ID의 시설이 있습니다.");
     expect(await prisma.gym.count()).toBe(1);
+    expect(invalidateGymCache).not.toHaveBeenCalled();
   });
 
   it("시설 추가 중 서버 오류가 발생하면 500을 반환한다", async () => {

@@ -3,6 +3,7 @@ import { AUDIT_ACTIONS } from "@/lib/admin/audit-log";
 import { validateAdminGymPayload } from "@/lib/admin/admin-gym-schema";
 import { verifyAdminTokenFromRequest } from "@/lib/server/admin-auth";
 import { serverErrorResponse } from "@/lib/server/api-error-response";
+import { invalidateGymCache } from "@/lib/server/cached-gym-repository";
 import { safeRecordAuditLog } from "@/lib/server/db-audit-repository";
 import {
   createAdminGym,
@@ -94,6 +95,9 @@ export async function POST(request: NextRequest) {
       { status: mutationStatusCode(result.status) },
     );
   }
+
+  // 사용자 화면의 체육관 캐시(cached-gym-repository)를 즉시 만료시킨다. 실패해도 throw하지 않는다.
+  invalidateGymCache();
 
   await safeRecordAuditLog({
     adminUid: auth.uid,
