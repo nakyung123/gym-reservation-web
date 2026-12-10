@@ -17,6 +17,7 @@ const summary: UserSummary = {
     reserved: 1,
     cancelled: 1,
     used: 1,
+    no_show: 0,
   },
   favorites: {
     activeGymCount: 2,

@@ -127,14 +127,14 @@
     "title": "How It Works",
     "intro": "Booked already? On-site, it's just four steps.",
     "step1Title": "Open your booking QR",
-    "step1Desc": "Before you go, open your booking QR under 'My bookings' or your profile. The signal on-site can be spotty, so taking a screenshot is even safer.",
+    "step1Desc": "From 30 minutes before your start time, open the check-in QR under My bookings. For security the QR changes every 30 seconds, so a screenshot won't work. Open it on-site with an internet connection.",
     "step1Tips": [
       "We recommend arriving up to 10 minutes before your slot.",
       "The QR works only for the person who made the booking.",
       "You can change or cancel from your profile until the start time."
     ],
     "step2Title": "Scan at the entrance",
-    "step2Desc": "Hold the QR to the entrance reader and your booking is verified automatically. Take a moment to check the sport, time, and court shown on screen.",
+    "step2Desc": "Show the QR to the staff and your booking is verified right away. If it won't scan, read out the 6-digit code under the QR. Take a moment to check the sport and time match your booking.",
     "step2Tips": [
       "If it won't scan, raise your screen brightness and try again.",
       "Companions enter together within your booked party size.",
@@ -248,7 +248,8 @@
     "status": {
       "reserved": "Booked",
       "cancelled": "Cancelled",
-      "used": "Used"
+      "used": "Used",
+      "no_show": "No-show"
     },
     "range": {
       "all": "All",

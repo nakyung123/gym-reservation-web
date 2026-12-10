@@ -18,6 +18,7 @@ export const RESERVATION_STATUSES = [
   "reserved",
   "cancelled",
   "used",
+  "no_show",
 ] as const satisfies readonly ReservationStatus[];
 
 // 데모 시드(prisma/seed-demo-reservations.mjs)가 만드는 예약 id의 prefix(SSOT).

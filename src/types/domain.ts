@@ -28,7 +28,8 @@ export type AdminGym = Gym & {
   isActive: boolean;
 };
 
-export type ReservationStatus = "reserved" | "cancelled" | "used";
+// no_show: 체크인 없이 체크인 마감(이용 종료 시각)이 지난 예약. 정리 작업이 reserved에서 바꾼다.
+export type ReservationStatus = "reserved" | "cancelled" | "used" | "no_show";
 
 // 결제 수단. 예약 시 고른 방식만 저장하고 실제 PG 연동은 없다.
 export type PaymentMethod = "card" | "easy-pay" | "virtual-account";

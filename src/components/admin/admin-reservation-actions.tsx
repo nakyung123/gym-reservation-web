@@ -34,7 +34,25 @@ export function AdminReservationActions({
   const isCancelling =
     actionIsPending && actionState?.nextStatus === "cancelled";
   const isMarkingUsed = actionIsPending && actionState?.nextStatus === "used";
-  const canAct = reservation.status === "reserved" && !actionState;
+  const canAct =
+    (reservation.status === "reserved" || reservation.status === "no_show") &&
+    !actionState;
+
+  // 미이용(노쇼)은 지난 예약이라 취소는 없고, 체크인을 빠뜨린 경우만 이용 완료로 바로잡는다.
+  if (reservation.status === "no_show") {
+    return (
+      <div className="flex justify-end">
+        <Button
+          variant="outline"
+          size="xs"
+          onClick={() => onMarkUsed(reservation)}
+          disabled={!canAct}
+        >
+          {isMarkingUsed ? "처리 중" : "이용 완료로 변경"}
+        </Button>
+      </div>
+    );
+  }
 
   if (reservation.status !== "reserved") {
     return (

@@ -70,12 +70,20 @@ const nextConfig: NextConfig = {
     ],
   },
   // 모든 경로에 보안 헤더 적용.
+  // 관리자 현장 체크인(/admin/checkin)은 QR 스캔에 카메라가 필요하다. 카메라는 /admin 경로에서만,
+  // 이 사이트 자신(self)에게만 연다. 같은 헤더 키가 여러 규칙에 걸리면 뒤 규칙이 앞 규칙을 덮어쓴다.
   async headers() {
+    const adminPermissionsPolicy = {
+      key: "Permissions-Policy",
+      value: "camera=(self), microphone=(), geolocation=(), browsing-topics=()",
+    };
     return [
       {
         source: "/:path*",
         headers: securityHeaders,
       },
+      { source: "/admin", headers: [adminPermissionsPolicy] },
+      { source: "/admin/:path*", headers: [adminPermissionsPolicy] },
     ];
   },
 };

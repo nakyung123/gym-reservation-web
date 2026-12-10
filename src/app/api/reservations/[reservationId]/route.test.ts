@@ -345,6 +345,8 @@ describe("DELETE /api/reservations/[reservationId]", () => {
       sport: "배드민턴",
       date,
       time: "10:00",
+      // 고객 메일용 예약 본체도 함께 넘긴다.
+      reservation: expect.objectContaining({ userId: expect.any(String) }),
     });
 
     const slot = await prisma.reservationSlot.findUniqueOrThrow({

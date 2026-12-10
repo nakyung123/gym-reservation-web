@@ -885,42 +885,139 @@ export async function reconcilePayments({
       summary.deferred += 1;
       continue;
     }
-    try {
-      const result = await cancelReservationAsAdminInDb(payment.reservationId!, {
-        resolvePaymentProvider: resolveProvider,
-      });
-      if (result.ok) {
-        summary.refunded += 1;
-        if (result.status === "cancelled") {
-          // 알림은 부수효과다. 실패해도 정리 결과를 바꾸지 않는다.
-          try {
-            await notifyCancelled(result.reservation);
-          } catch (error) {
-            console.error("[payment reconcile] 취소 알림 실패(정리 결과엔 영향 없음)", {
-              paymentId: payment.id,
-              name: error instanceof Error ? error.name : typeof error,
-            });
-          }
-        }
-      } else {
-        // 예약이 이미 이용 완료면 취소는 안 되지만 환불은 끝내고 결제를 닫는다. 결제가 닫혔으면 처리된 것이다.
-        const after = await prisma.payment.findUnique({
-          where: { id: payment.id },
-          select: { status: true },
-        });
-        if (after?.status === "refunded") summary.refunded += 1;
-        else summary.errors += 1;
-      }
-    } catch (error) {
-      summary.errors += 1;
-      console.error("[payment reconcile] refund_pending 처리 실패", {
-        paymentId: payment.id,
-        name: error instanceof Error ? error.name : typeof error,
-      });
-    }
+    const outcome = await settleRefundPending(payment, resolveProvider, notifyCancelled);
+    if (outcome === "refunded") summary.refunded += 1;
+    else summary.errors += 1;
   }
 
   return summary;
+}
+
+// 환불 대기(refund_pending) 결제 한 건을 끝낸다. 정리 cron과 결제 웹훅이 함께 쓴다.
+// 예약 취소를 다시 실행해(같은 멱등키로 환불 → 예약 취소) 결제를 닫는다.
+async function settleRefundPending(
+  payment: { id: string; reservationId: string | null },
+  resolveProvider: ResolvePaymentProvider,
+  notifyCancelled: (reservation: Reservation) => Promise<void>,
+): Promise<"refunded" | "error"> {
+  if (!payment.reservationId) return "error";
+  try {
+    const result = await cancelReservationAsAdminInDb(payment.reservationId, {
+      resolvePaymentProvider: resolveProvider,
+    });
+    if (result.ok) {
+      if (result.status === "cancelled") {
+        // 알림은 부수효과다. 실패해도 정리 결과를 바꾸지 않는다.
+        try {
+          await notifyCancelled(result.reservation);
+        } catch (error) {
+          console.error("[payment reconcile] 취소 알림 실패(정리 결과엔 영향 없음)", {
+            paymentId: payment.id,
+            name: error instanceof Error ? error.name : typeof error,
+          });
+        }
+      }
+      return "refunded";
+    }
+    // 예약이 이미 이용 완료면 취소는 안 되지만 환불은 끝내고 결제를 닫는다. 결제가 닫혔으면 처리된 것이다.
+    const after = await prisma.payment.findUnique({
+      where: { id: payment.id },
+      select: { status: true },
+    });
+    return after?.status === "refunded" ? "refunded" : "error";
+  } catch (error) {
+    console.error("[payment reconcile] refund_pending 처리 실패", {
+      paymentId: payment.id,
+      name: error instanceof Error ? error.name : typeof error,
+    });
+    return "error";
+  }
+}
+
+// 결제 웹훅(토스 PAYMENT_STATUS_CHANGED) 처리 결과.
+// - processed: 이번 웹훅으로 결제·예약 상태를 맞췄다(또는 다른 경로가 이미 처리 중).
+// - ignored: 우리 결제가 아니거나, 이미 끝난 결제거나, 아직 할 일이 없다.
+// - retry-later: 지금은 처리하면 안 된다(승인 요청이 아직 진행 중일 수 있음). 토스가 다시 보내게 200이 아닌 응답을 준다.
+// - needs-attention: 사람이 봐야 한다(예: 토스 관리자 화면에서 직접 취소된 결제). 자동으로 예약을 지우지 않는다.
+// - error: PG 조회나 처리 중 오류. 토스가 다시 보내게 한다.
+export type PaymentWebhookOutcome =
+  | "processed"
+  | "ignored"
+  | "retry-later"
+  | "needs-attention"
+  | "error";
+
+// 웹훅 본문(상태)을 믿지 않는다. PAYMENT_STATUS_CHANGED에는 서명이 없어서, 우리 orderId로 PG에 직접 조회한
+// 결과로만 판단한다. 가짜 웹훅이 할 수 있는 일은 "조회 한 번"뿐이다.
+export async function handlePaymentWebhook({
+  orderId,
+  now = new Date(),
+  resolveProvider = getPaymentProviderByName,
+  notifyCancelled = notifyCancelledByReconcile,
+}: {
+  orderId: string;
+  now?: Date;
+  resolveProvider?: ResolvePaymentProvider;
+  notifyCancelled?: (reservation: Reservation) => Promise<void>;
+}): Promise<PaymentWebhookOutcome> {
+  const payment = await prisma.payment.findUnique({ where: { id: orderId } });
+  if (!payment) return "ignored";
+  const provider = resolveProvider(payment.provider);
+
+  switch (payment.status) {
+    case "confirming": {
+      // 승인 요청이 아직 돌고 있을 수 있다. 1분 넘게 멈춘 경우만 처리하고(정리 cron과 같은 기준),
+      // 그 전이면 토스가 다시 보내게 한다(재전송 간격 1분, 4분, 16분 …).
+      if (now.getTime() - payment.updatedAt.getTime() < CONFIRMING_STALE_MS) {
+        return "retry-later";
+      }
+      const { outcome } = await settleStuckConfirming(payment, provider, now);
+      if (outcome === "error") return "error";
+      if (outcome === "still-pending") return "retry-later";
+      return "processed";
+    }
+    case "refund_pending": {
+      const outcome = await settleRefundPending(payment, resolveProvider, notifyCancelled);
+      return outcome === "refunded" ? "processed" : "error";
+    }
+    case "pending": {
+      // 결제창에서 중단·만료됐다면 15분 선점 만료를 기다리지 않고 슬롯을 바로 돌려준다.
+      const found = await provider.getPaymentByOrderId(payment.id);
+      if (!found.ok) {
+        // 승인 전 결제는 조회되지 않는 게 정상이다(NOT_FOUND). 그 밖의 실패만 다시 받는다.
+        return found.kind === "unknown" ? "error" : "ignored";
+      }
+      if (found.value.state === "done") {
+        // 승인됐는데 아직 우리 쪽이 confirming으로 바뀌기 전이다. 승인 요청이 끝나면 처리된다.
+        return "retry-later";
+      }
+      if (found.value.state !== "not-approved") return "ignored";
+      const closed = await closePaymentAndReleaseSlot(
+        payment.id,
+        "pending",
+        "failed",
+        "webhook:not-approved",
+      );
+      return closed ? "processed" : "ignored";
+    }
+    case "paid": {
+      // 우리 쪽은 결제 완료인데 PG에서 취소됐다면, 토스 관리자 화면에서 직접 취소한 경우다.
+      // 돈이 걸린 일이라 예약을 자동으로 지우지 않고 운영자가 보게 한다.
+      const found = await provider.getPaymentByOrderId(payment.id);
+      if (!found.ok) return found.kind === "unknown" ? "error" : "ignored";
+      if (found.value.state === "canceled") {
+        console.error("[payment webhook] PG에서 취소됐지만 예약은 그대로인 결제(직접 확인 필요)", {
+          paymentId: payment.id,
+          reservationId: payment.reservationId,
+        });
+        return "needs-attention";
+      }
+      return "ignored";
+    }
+    default:
+      // failed·expired·refunded: 이미 끝난 결제다.
+      return "ignored";
+  }
 }
 
 // 정리 cron이 예약을 취소했을 때의 기본 알림. 사용자 취소 route와 같이 시설명을 찾아 보내고,
@@ -941,5 +1038,6 @@ async function notifyCancelledByReconcile(reservation: Reservation): Promise<voi
     sport: reservation.sport,
     date: reservation.date,
     time: reservation.time,
+    reservation,
   });
 }

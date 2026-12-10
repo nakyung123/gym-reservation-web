@@ -21,6 +21,21 @@
 
 const MIN_HMAC_SECRET_LENGTH = 16;
 
+// Auth 에뮬레이터 주소는 E2E 전용이다. Vercel 운영 배포에 들어가면 로그인이 가짜 Firebase로 붙으므로
+// SKIP_ADMIN_ENV_CHECK 와 상관없이 항상 막는다.
+if (process.env.VERCEL_ENV === "production") {
+  const emulatorVars = [
+    "NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST",
+    "FIREBASE_AUTH_EMULATOR_HOST",
+  ].filter((name) => process.env[name]?.trim());
+  if (emulatorVars.length > 0) {
+    process.stderr.write(
+      `[check-admin-env] 빌드 차단: 운영 배포에 E2E 전용 에뮬레이터 변수가 있습니다: ${emulatorVars.join(", ")}\n`,
+    );
+    process.exit(1);
+  }
+}
+
 if (process.env.SKIP_ADMIN_ENV_CHECK === "1") {
   process.exit(0);
 }

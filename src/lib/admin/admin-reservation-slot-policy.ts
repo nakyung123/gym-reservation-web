@@ -2,6 +2,18 @@ import { isValidReservationDateValue } from "@/lib/reservation-rules";
 
 export const ADMIN_RESERVATION_SLOT_BULK_TARGET_LIMIT = 200;
 
+// 관리자 화면에서 고를 수 있는 슬롯 정원(팀 수) 범위. 행 편집과 일괄 적용이 같이 쓴다.
+export const ADMIN_SLOT_CAPACITY_MIN = 1;
+export const ADMIN_SLOT_CAPACITY_MAX = 999;
+
+export function isValidAdminSlotCapacity(value: number): boolean {
+  return (
+    Number.isInteger(value) &&
+    value >= ADMIN_SLOT_CAPACITY_MIN &&
+    value <= ADMIN_SLOT_CAPACITY_MAX
+  );
+}
+
 export type AdminBulkSlotDateAddResult =
   | { ok: true; dates: string[] }
   | { ok: false; message: string };

@@ -3,6 +3,7 @@ import { isReservationStatus } from "@/lib/domain-constants";
 import { isValidReservationDateValue } from "@/lib/reservation-rules";
 import { verifyAdminTokenFromRequest } from "@/lib/server/admin-auth";
 import { serverErrorResponse } from "@/lib/server/api-error-response";
+import { sweepNoShowsBeforeRead } from "@/lib/server/no-show-sweep";
 import { listAdminReservations } from "@/lib/server/db-reservation-repository";
 import {
   checkRateLimit,
@@ -48,7 +49,7 @@ export async function GET(request: NextRequest) {
 
   if (status !== null && !isReservationStatus(status)) {
     return Response.json(
-      { message: "status는 reserved, cancelled, used 중 하나여야 합니다." },
+      { message: "status는 reserved, cancelled, used, no_show 중 하나여야 합니다." },
       { status: 400 },
     );
   }
@@ -74,6 +75,9 @@ export async function GET(request: NextRequest) {
       { status: 400 },
     );
   }
+
+  // 체크인 마감이 지난 예약을 먼저 미이용으로 바꿔, 관리자 목록 상태를 지금 기준으로 맞춘다.
+  await sweepNoShowsBeforeRead({}, "admin reservations");
 
   let reservations: Awaited<ReturnType<typeof listAdminReservations>>;
   try {

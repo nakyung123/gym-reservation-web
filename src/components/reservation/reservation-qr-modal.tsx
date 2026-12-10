@@ -1,16 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { getReservationEntryCode } from "@/lib/reservation-detail";
+import { fetchCheckinCredentials } from "@/lib/checkin-client";
+import { RESERVATION_DURATION_MS, type CheckinCredentials } from "@/lib/checkin-rules";
 import { fetchUserProfile } from "@/lib/user-profile-client";
 import type { Reservation } from "@/types/domain";
 
-// 이용 시간은 슬롯 길이 데이터가 없어 시작+1시간으로 고정 표기한다(사용자 확정값).
-const RESERVATION_DURATION_MS = 60 * 60 * 1000;
-// QR은 'QR 보기'를 누른 순간부터 이 초 동안만 노출되고, 다 되면 창이 자동으로 닫힌다.
-// (예약 시간 전부터 미리 여는 대신, 입장 순간에만 잠깐 띄워 오남용을 줄인다.)
-const ENTRY_WINDOW_SECONDS = 10;
+// QR에는 서버가 서명한 체크인 토큰이 들어가고 30초마다 바뀐다(캡처·예약번호만으로는 체크인 불가).
+// 갱신에 실패해도 이전 토큰이 만료되기 전까지는 화면을 유지하고, 이 간격으로 다시 시도한다.
+const REFRESH_RETRY_MS = 5_000;
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
 function pad(value: number) {
@@ -33,6 +32,30 @@ type ReservationQrModalProps = {
   onClose: () => void;
 };
 
+type QrState =
+  | { status: "loading" }
+  | {
+      status: "ready";
+      credentials: CheckinCredentials;
+      // 서버 시계 기준 refreshAt·expiresAt을 이 기기 시계로 옮긴 값(ms).
+      refreshAtLocal: number;
+      expiresAtLocal: number;
+      // 갱신 실패 후 이전 QR을 유지하며 재시도 중이면 그 사유.
+      refreshError: string | null;
+    }
+  | { status: "unavailable"; message: string; window?: { opensAt: string; closesAt: string } }
+  | { status: "error"; message: string };
+
+// "17:00" 형태(KST 기준 표기는 기기 로컬 시각으로 보여준다).
+function formatClock(iso: string) {
+  const date = new Date(iso);
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function formatCode(code: string) {
+  return `${code.slice(0, 3)} ${code.slice(3)}`;
+}
+
 export function ReservationQrModal({
   reservation,
   gymName,
@@ -40,8 +63,18 @@ export function ReservationQrModal({
   onClose,
 }: ReservationQrModalProps) {
   const [name, setName] = useState<string | null>(null);
-  // 입장 노출 카운트다운(10초 → 0). 0이 되면 창을 자동으로 닫는다.
-  const [secondsLeft, setSecondsLeft] = useState(ENTRY_WINDOW_SECONDS);
+  const [qr, setQr] = useState<QrState>({ status: "loading" });
+  // 남은 초 표시를 위해 1초마다 다시 그린다.
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  // 타이머·비동기 콜백에서 최신 상태를 읽기 위한 사본(렌더 중에는 바꾸지 않는다).
+  const qrRef = useRef<QrState>(qr);
+  useEffect(() => {
+    qrRef.current = qr;
+  }, [qr]);
+  const timerRef = useRef<number | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  // 예약해 둔 다음 갱신이 항상 최신 load를 부르도록 ref로 넘긴다(load가 자기 자신을 참조하지 않게).
+  const loadRef = useRef<() => void>(() => {});
 
   // 이용 시작 시각(로컬). reservation.time은 "HH:MM" 형식.
   const startDate = new Date(`${reservation.date}T${reservation.time}:00`);
@@ -69,26 +102,114 @@ export function ReservationQrModal({
     };
   }, []);
 
-  // 1초마다 카운트다운. 0에 도달하면 인터벌을 멈춘다(닫기는 아래 별도 effect).
+  const schedule = useCallback((run: () => void, delayMs: number) => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(run, Math.max(0, delayMs));
+  }, []);
+
+  // 토큰을 받아 화면에 반영하고, 다음 주기 시작에 맞춰 다시 받는다.
+  const load = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    let result: Awaited<ReturnType<typeof fetchCheckinCredentials>>;
+    try {
+      result = await fetchCheckinCredentials(reservation.id, controller.signal);
+    } catch {
+      return; // 화면이 닫히거나 새 요청으로 바뀌어 중단됨
+    }
+    const receivedAt = Date.now();
+
+    if (result.ok) {
+      const { credentials } = result;
+      // 서버 시계와 기기 시계의 차이를 없애려고, 서버가 준 시각들의 "간격"만 이 기기 시각에 더한다.
+      const issuedAt = Date.parse(credentials.issuedAt);
+      const refreshAtLocal = receivedAt + (Date.parse(credentials.refreshAt) - issuedAt);
+      const expiresAtLocal = receivedAt + (Date.parse(credentials.expiresAt) - issuedAt);
+      setQr({ status: "ready", credentials, refreshAtLocal, expiresAtLocal, refreshError: null });
+      schedule(() => loadRef.current(), refreshAtLocal - receivedAt);
+      return;
+    }
+
+    if (result.kind === "unavailable" || result.kind === "not-found") {
+      setQr({ status: "unavailable", message: result.message, window: result.window });
+      return;
+    }
+
+    // 일시 오류: 아직 유효한 이전 QR이 있으면 유지하고 다시 시도한다. 없으면 오류를 보여준다.
+    const previous = qrRef.current;
+    if (previous.status === "ready" && previous.expiresAtLocal > receivedAt) {
+      setQr({ ...previous, refreshError: result.message });
+      schedule(() => loadRef.current(), REFRESH_RETRY_MS);
+      return;
+    }
+    setQr({ status: "error", message: result.message });
+  }, [reservation.id, schedule]);
+
+  useEffect(() => {
+    loadRef.current = () => void load();
+  }, [load]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 외부(토큰 발급 API) 동기화 목적의 의도적 set. use-abortable-fetch와 같은 패턴.
+    void load();
+    return () => {
+      abortRef.current?.abort();
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, [load]);
+
+  // 1초마다 남은 시간 표시를 갱신하고, 이전 QR이 만료되면 오류로 바꾼다.
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(timer);
-          return 0;
-        }
-        return prev - 1;
-      });
+      const now = Date.now();
+      setNowMs(now);
+      const current = qrRef.current;
+      if (current.status === "ready" && current.expiresAtLocal <= now) {
+        setQr({
+          status: "error",
+          message: current.refreshError ?? "QR이 만료되었습니다. 다시 불러와 주세요.",
+        });
+      }
     }, 1000);
     return () => window.clearInterval(timer);
   }, []);
 
-  // 카운트다운이 끝나면(0초) 창을 자동으로 닫는다. 다시 보려면 'QR 보기'를 재클릭.
+  // 다른 앱에 갔다 돌아오면 타이머가 늦게 돌 수 있어 바로 새로 받는다.
   useEffect(() => {
-    if (secondsLeft === 0) {
-      onClose();
-    }
-  }, [secondsLeft, onClose]);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [load]);
+
+  // 스캔을 기다리는 동안 화면이 꺼지지 않게 한다(지원하는 브라우저만).
+  // 화면 꺼짐 방지는 편의 기능이라 지원하지 않거나 거부돼도 QR 동작에는 영향이 없다.
+  useEffect(() => {
+    if (!("wakeLock" in navigator)) return;
+    let sentinel: WakeLockSentinel | null = null;
+    let released = false;
+    const acquire = async () => {
+      try {
+        sentinel = await navigator.wakeLock.request("screen");
+        if (released) void sentinel.release();
+      } catch {
+        // 지원 안 함·권한 거부·배터리 절약 모드 등
+      }
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void acquire();
+    };
+    void acquire();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      released = true;
+      document.removeEventListener("visibilitychange", onVisible);
+      void sentinel?.release().catch(() => {});
+    };
+  }, []);
 
   // Esc로 닫기.
   useEffect(() => {
@@ -99,7 +220,10 @@ export function ReservationQrModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
 
-  const entryCode = getReservationEntryCode(reservation);
+  const secondsToRefresh =
+    qr.status === "ready"
+      ? Math.max(0, Math.ceil((qr.refreshAtLocal - nowMs) / 1000))
+      : 0;
 
   return (
     <div
@@ -143,31 +267,79 @@ export function ReservationQrModal({
         {/* 본문: QR 카드 + 예약 정보. 정보 리스트가 남는 세로 공간을 채워 하단 여백을
             상단 여백(패딩 42px)과 맞춘다. */}
         <div className="flex flex-1 flex-col pt-8">
-          {/* QR 카드: 310×310 정사각형. 파란 헤더(시설명) + QR + 남은 시간. */}
-          <div className="mx-auto flex h-[310px] w-[310px] max-w-full flex-col overflow-hidden rounded-2xl border border-line shadow-sm">
+          {/* QR 카드: 폭 310. 파란 헤더(시설명) + QR(30초마다 교체) + 직원 확인 코드 + 남은 시간. */}
+          <div className="mx-auto flex min-h-[310px] w-[310px] max-w-full flex-col overflow-hidden rounded-2xl border border-line shadow-sm">
             <div className="bg-accent px-4 py-3 text-center text-[18px] font-bold text-white">
               {gymName}
             </div>
-            <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4">
-              <QRCodeSVG
-                value={entryCode}
-                level="M"
-                size={185}
-                className="h-auto w-full max-w-[185px]"
-                role="img"
-                aria-label="입장 QR 코드"
-              />
-              {/* 입장 안내 + 남은 노출 시간(초). 0초가 되면 창이 자동으로 닫힌다. */}
-              <div
-                className="flex items-center gap-2 text-[18px] text-slate-500"
-                role="status"
-                aria-live="polite"
-              >
-                <span className="font-semibold text-slate-700">입장해주세요</span>
-                <span className="font-mono text-[18px] font-bold tabular-nums text-accent-strong">
-                  {secondsLeft}초
-                </span>
-              </div>
+            <div
+              className="flex flex-1 flex-col items-center justify-center gap-3 px-4 py-5"
+              role="status"
+              aria-live="polite"
+            >
+              {qr.status === "loading" ? (
+                <p className="text-[16px] text-slate-500">체크인 QR을 준비하고 있습니다…</p>
+              ) : null}
+
+              {qr.status === "ready" ? (
+                <>
+                  <QRCodeSVG
+                    value={qr.credentials.token}
+                    level="M"
+                    size={185}
+                    className="h-auto w-full max-w-[185px]"
+                    role="img"
+                    aria-label="입장 QR 코드"
+                  />
+                  {/* 카메라 스캔이 안 될 때 직원이 입력하는 코드. QR과 같은 주기로 바뀐다. */}
+                  <p className="text-[15px] text-slate-500">
+                    확인 코드{" "}
+                    <span className="font-mono text-[20px] font-bold tracking-[0.12em] text-slate-900">
+                      {formatCode(qr.credentials.code)}
+                    </span>
+                  </p>
+                  {qr.refreshError ? (
+                    <p className="text-center text-[14px] font-semibold text-error">
+                      새 QR을 받지 못해 다시 시도 중입니다.
+                    </p>
+                  ) : (
+                    <p className="text-[15px] text-slate-500">
+                      <span className="font-mono font-bold tabular-nums text-accent-strong">
+                        {secondsToRefresh}초
+                      </span>{" "}
+                      후 새 QR로 바뀝니다
+                    </p>
+                  )}
+                </>
+              ) : null}
+
+              {qr.status === "unavailable" ? (
+                <div className="text-center">
+                  <p className="text-[17px] font-semibold text-slate-800">{qr.message}</p>
+                  {qr.window ? (
+                    <p className="mt-2 text-[15px] text-slate-500">
+                      체크인 가능 시간 {formatClock(qr.window.opensAt)} ~{" "}
+                      {formatClock(qr.window.closesAt)}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {qr.status === "error" ? (
+                <div className="text-center">
+                  <p className="text-[16px] font-semibold text-error">{qr.message}</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQr({ status: "loading" });
+                      void load();
+                    }}
+                    className="mt-3 rounded-full border border-line px-4 py-2 text-[15px] font-semibold text-slate-700 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  >
+                    다시 불러오기
+                  </button>
+                </div>
+              ) : null}
             </div>
           </div>
 

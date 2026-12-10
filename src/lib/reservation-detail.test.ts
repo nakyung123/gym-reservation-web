@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   createUserReservationDetail,
-  getReservationEntryCode,
   isUserReservationDetail,
 } from "@/lib/reservation-detail";
 import type { Reservation } from "@/types/domain";
@@ -76,10 +75,6 @@ describe("reservation detail helpers", () => {
         message: "이미 취소된 예약입니다.",
       },
     });
-  });
-
-  it("builds the same entry code shape used by the QR check-in modal", () => {
-    expect(getReservationEntryCode(reservation)).toBe("RESERVATIO");
   });
 
   it("recognizes valid and malformed detail response shapes", () => {
