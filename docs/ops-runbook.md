@@ -10,7 +10,7 @@
 ## 비밀 취급 원칙 (먼저 읽기)
 
 - 이 문서에는 **비밀값 원문을 적지 않는다.** 변수명과 "어디서 가져오는지"만 적는다.
-- 서비스 계정 JSON, `FIREBASE_ADMIN_PRIVATE_KEY`, OAuth client secret, `RATE_LIMIT_HMAC_SECRET`,
+- 서비스 계정 JSON, `FIREBASE_ADMIN_PRIVATE_KEY`, OAuth client secret, `RATE_LIMIT_HMAC_SECRET`, `CHECKIN_TOKEN_SECRET`,
   DB 접속 URL은 로그·캡처·채팅·커밋에 절대 노출하지 않는다.
 - PowerShell에 운영 비밀을 임시 주입했으면 **작업 직후 변수를 비운다**(`$env:X = $null`).
 - `.env.local`, `.env`, `.env.test.local`, `./secrets/*`는 커밋하지 않는다.
@@ -197,6 +197,8 @@ ORDER BY tablename, policyname;
 | `admin-page:ip` | `src/proxy.ts` (/admin Basic Auth brute force 방어) | 30회 / 60초 |
 | `admin-api:ip` | `/api/admin/*` | 코드 확인 (별도 scope, cross-scope HMAC 격리) |
 | `oauth-*` | 카카오/네이버 start·token·finalize·callback | 각 route 코드 확인 |
+| `checkin-token:uid` | `GET /api/reservations/[reservationId]/checkin-token` (사용자 QR 30초 갱신) | 20회 / 60초 |
+| `admin-checkin:ip` | `POST /api/admin/checkin` (현장 스캔·6자리 코드 대입 방어) | 120회 / 60초 |
 
 > 한도 수치는 각 route 코드가 SSOT다. 운영 한도를 조정하려면 코드를 바꾸고 배포해야 한다(런타임 변경 불가).
 
@@ -225,6 +227,7 @@ FROM rate_limit_buckets;
 ```
 
 3. **500 급증** — OAuth/admin API가 갑자기 500이면 `RATE_LIMIT_HMAC_SECRET` 누락/길이부족을 먼저 의심한다(§6).
+   QR 체크인(사용자 QR 화면·`/admin/checkin`)만 500이면 `CHECKIN_TOKEN_SECRET` 누락/32자 미만을 의심한다.
 
 ---
 
@@ -253,6 +256,7 @@ FROM rate_limit_buckets;
 | App Check | `NEXT_PUBLIC_RECAPTCHA_V3_SITE_KEY` | 공개 키. 없으면 App Check skip(§2) |
 | admin 페이지 | `ADMIN_PAGE_USER`, `ADMIN_PAGE_PASSWORD` | 서버 전용. `NEXT_PUBLIC_` 금지. 누락 시 /admin 503 |
 | rate limit | `RATE_LIMIT_HMAC_SECRET` | 서버 전용. 16자 이상. 누락 시 OAuth/admin 500 |
+| 현장 QR 체크인 | `CHECKIN_TOKEN_SECRET` | 서버 전용. 32자 이상. 누락 시 QR 발급·`/api/admin/checkin` 500(빌드는 막지 않음). Production·Preview 모두 등록. 바꾸면 떠 있던 QR은 최대 60초 안에 새 키로 재발급된다 |
 | Firebase Admin | `FIREBASE_ADMIN_PROJECT_ID` / `_CLIENT_EMAIL` / `_PRIVATE_KEY` | 서버 전용(옵션 ㄴ). 또는 `GOOGLE_APPLICATION_CREDENTIALS`(옵션 ㄱ) |
 | 카카오 OAuth | `KAKAO_REST_API_KEY`, `KAKAO_CLIENT_SECRET`, `KAKAO_REDIRECT_URI` | 서버 전용. redirect는 운영 도메인 |
 | 네이버 OAuth | `NAVER_CLIENT_ID`, `NAVER_CLIENT_SECRET`, `NAVER_REDIRECT_URI` | 서버 전용. redirect는 운영 도메인 |
@@ -261,6 +265,13 @@ FROM rate_limit_buckets;
 | cron | `CRON_SECRET` | 서버 전용. 누락 시 `/api/cron/*` 가 500(일일 리포트·원장 동기화·결제 정리가 돌지 않음) |
 | 결제 | `PAYMENT_PROVIDER` | 비우거나 `none` 이면 결제 없이 예약. `toss` 면 테스트 결제. 그 밖의 값은 throw |
 | 결제(toss 일 때) | `TOSS_CLIENT_KEY`, `TOSS_SECRET_KEY` | 클라이언트 키는 공개값이지만 서버가 화면에 내려준다(`NEXT_PUBLIC_` 아님). 둘 다 `test_` 로 시작해야 하고 클라이언트 키는 `test_ck_` 만 받는다. 누락·live 키면 throw. 예약 화면(`/reserve/[gymId]`)이 렌더 중 이 설정을 읽어 화면이 열리지 않는다 |
+
+`CHECKIN_TOKEN_SECRET` 생성(PowerShell, 44자):
+
+```powershell
+$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
+```
+
 
 - `DATABASE_URL` ← Supabase `POSTGRES_PRISMA_URL` (pooled, 앱 트래픽용)
 - `DIRECT_URL` ← Supabase `POSTGRES_URL_NON_POOLING` (direct, migration용)
