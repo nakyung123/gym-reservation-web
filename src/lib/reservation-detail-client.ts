@@ -7,6 +7,7 @@ import {
   type UserReservationDetail,
 } from "@/lib/reservation-detail";
 import { isReservation } from "@/lib/reservation-repository";
+import { isReservationPayment, type ReservationPayment } from "@/lib/payment";
 import type { Gym, Reservation } from "@/types/domain";
 
 import { isAbortError } from "@/lib/async-error";
@@ -21,6 +22,8 @@ export type FetchUserReservationResult =
       reservation: Reservation;
       detail: UserReservationDetail;
       gym: Gym | null;
+      // 온라인 결제 예약의 결제 상태. 현장 결제 예약은 null.
+      payment: ReservationPayment | null;
     }
   | {
       ok: false;
@@ -87,6 +90,7 @@ export async function fetchUserReservation(
     reservation?: unknown;
     detail?: unknown;
     gym?: unknown;
+    payment?: unknown;
     message?: unknown;
   };
   try {
@@ -104,13 +108,15 @@ export async function fetchUserReservation(
     response.ok &&
     isReservation(data.reservation) &&
     isUserReservationDetail(data.detail) &&
-    (data.gym === null || isGym(data.gym))
+    (data.gym === null || isGym(data.gym)) &&
+    (data.payment === null || isReservationPayment(data.payment))
   ) {
     return {
       ok: true,
       reservation: data.reservation,
       detail: data.detail,
       gym: data.gym,
+      payment: data.payment,
     };
   }
 

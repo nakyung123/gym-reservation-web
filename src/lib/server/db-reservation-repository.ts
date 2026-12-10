@@ -23,6 +23,10 @@ import {
 import { ADMIN_RESERVATION_SLOT_BULK_TARGET_LIMIT } from "@/lib/admin/admin-reservation-slot-policy";
 import type { AdminReservationTrendPoint } from "@/lib/admin/admin-overview-client";
 import { checkCheckinWindow } from "@/lib/checkin-rules";
+import {
+  isReservationPaymentStatus,
+  type ReservationPayment,
+} from "@/lib/payment";
 import { kstDateString } from "@/lib/server/daily-report-format";
 import { toDomainGym } from "@/lib/server/db-gym-mapper";
 import { getPaymentProviderByName } from "@/lib/server/payment/payment-config";
@@ -811,6 +815,36 @@ export async function hasPendingRefund(reservationId: string): Promise<boolean> 
       where: { reservationId, status: "refund_pending" },
     })) > 0
   );
+}
+
+// 예약 상세 화면에 보일 결제 정보. 결제 없이 만든(현장 결제) 예약은 null.
+// 예약에 연결된 결제는 paid·refund_pending·refunded 중 하나여야 한다. 다른 값이면 데이터가 어긋난 것이라
+// 현장 결제처럼 보이게 하지 않고 throw한다(호출 route가 500으로 알린다).
+export async function getReservationPayment(
+  reservationId: string,
+): Promise<ReservationPayment | null> {
+  const payment = await prisma.payment.findUnique({
+    where: { reservationId },
+    select: {
+      id: true,
+      status: true,
+      amount: true,
+      paidAt: true,
+      refundedAt: true,
+    },
+  });
+  if (!payment) return null;
+  if (!isReservationPaymentStatus(payment.status)) {
+    throw new Error(
+      `예약에 연결된 결제의 상태가 예상과 다릅니다: paymentId=${payment.id}, status=${payment.status}`,
+    );
+  }
+  return {
+    status: payment.status,
+    amount: payment.amount,
+    paidAt: payment.paidAt ? payment.paidAt.toISOString() : null,
+    refundedAt: payment.refundedAt ? payment.refundedAt.toISOString() : null,
+  };
 }
 
 export async function getUserReservationDetailById(
