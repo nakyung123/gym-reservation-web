@@ -57,3 +57,8 @@ load-test/runs/*
 # DESIGN.md 미리보기 생성물(scripts/design-preview.mjs), Playwright MCP 스크린샷
 /_site/
 /.playwright-mcp/
+
+# Playwright E2E 결과물
+/test-results/
+/playwright-report/
+/blob-report/

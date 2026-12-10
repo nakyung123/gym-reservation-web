@@ -3,7 +3,7 @@ import {
   initializeAppCheck,
   ReCaptchaV3Provider,
 } from "firebase/app-check";
-import { getAuth, type Auth } from "firebase/auth";
+import { connectAuthEmulator, getAuth, type Auth } from "firebase/auth";
 import { getFirebaseApp } from "@/lib/firebase-app";
 
 type FirebaseClient = {
@@ -43,6 +43,15 @@ function maybeInitializeAppCheck(app: FirebaseApp): void {
   }
 }
 
+// E2E 전용: NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST(예: 127.0.0.1:9099)가 있으면 실제 Firebase 대신
+// 로컬 Auth 에뮬레이터에 연결한다. 운영 빌드에 이 값이 들어가면 scripts/check-admin-env.mjs 가 빌드를 막는다.
+// getFirebaseClient가 auth를 한 번만 만들기 때문에 연결도 한 번만 일어난다(Firebase는 중복 연결 시 throw).
+function maybeConnectAuthEmulator(auth: Auth): void {
+  const host = process.env.NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_HOST?.trim();
+  if (!host) return;
+  connectAuthEmulator(auth, `http://${host}`, { disableWarnings: true });
+}
+
 export function getFirebaseClient(): FirebaseClient {
   if (cachedClient) {
     return cachedClient;
@@ -51,10 +60,10 @@ export function getFirebaseClient(): FirebaseClient {
   const app = getFirebaseApp();
   maybeInitializeAppCheck(app);
 
-  cachedClient = {
-    app,
-    auth: getAuth(app),
-  };
+  const auth = getAuth(app);
+  maybeConnectAuthEmulator(auth);
+
+  cachedClient = { app, auth };
 
   return cachedClient;
 }

@@ -20,6 +20,7 @@
     "test": "dotenv -e .env.test.local -v PRISMA_ENV=test -- vitest run",
     "test:watch": "dotenv -e .env.test.local -v PRISMA_ENV=test -- vitest",
     "test:unit": "vitest run --config vitest.unit.config.ts",
+    "test:e2e": "playwright test",
     "db:test:migrate": "dotenv -e .env.test.local -v PRISMA_ENV=test -- prisma migrate deploy",
     "admin:grant-claim": "dotenv -e .env.local -- node scripts/grant-admin-claim.mjs"
   },
@@ -41,6 +42,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4",
     "@testing-library/react": "^16.3.2",
     "@types/node": "^20",
