@@ -121,6 +121,29 @@ describe("결제 모드별 FAQ 결제·환불 답변", () => {
   it("none 모드에서는 결제가 준비 중이라고 안내한다", () => {
     expect(buildFaqKnowledgeText("none")).toContain("준비 중");
   });
+
+  it("toss 모드에서는 예약 상세에서 결제 상태를 화면과 같은 문구로 확인하라고 안내한다", () => {
+    const text = buildFaqKnowledgeText("toss");
+    expect(text).toContain("예약 상세 화면");
+    // payment.ts RESERVATION_PAYMENT_STATUS_LABELS 에서 파생(SSOT)
+    expect(text).toContain("결제 완료·환불 처리 중·환불 완료");
+  });
+});
+
+describe("FAQ 지식: 최근 기능 반영", () => {
+  it("미이용 상태의 뜻과 취소 불가, 바로잡는 방법을 안내한다", () => {
+    const text = buildFaqKnowledgeText("none");
+    expect(text).toContain("미이용");
+    expect(text).toContain("이용 종료 시각이 지나면");
+    expect(text).toContain("미이용 예약은 취소할 수 없습니다");
+  });
+
+  it("1:1 문의 경로(문의 게시판 글쓰기, 마이페이지 문의 내역)를 안내한다", () => {
+    const text = buildFaqKnowledgeText("none");
+    expect(text).toContain("1:1 문의");
+    expect(text).toContain("'글쓰기'");
+    expect(text).toContain("'문의 내역'");
+  });
 });
 
 describe("streamFaqAnswer", () => {

@@ -2,9 +2,15 @@ import "server-only";
 import type Anthropic from "@anthropic-ai/sdk";
 import { listUserReservations } from "@/lib/server/db-reservation-repository";
 import { gymRepository } from "@/lib/gym-repository-provider";
-import { getUserReservationCancellationDeadline } from "@/lib/reservation-rules";
+import {
+  getReservationStartInstant,
+  getUserReservationCancellationDeadline,
+} from "@/lib/reservation-rules";
 import { isReservationStatus } from "@/lib/domain-constants";
+import { KST_OFFSET_MS } from "@/lib/server/daily-report-format";
 import type { ReservationStatus } from "@/types/domain";
+// 예약 상태의 국문 이름은 화면과 같은 번역 파일을 기준으로 쓴다(봇은 한국어로만 답한다).
+import koMessages from "../../../messages/ko.json";
 
 // FAQ 안내봇이 쓰는 조회 전용 도구.
 //
@@ -61,27 +67,57 @@ function isReservationStatusInput(value: unknown): value is ReservationStatus {
   return isReservationStatus(value);
 }
 
+type ToolReservation = Awaited<ReturnType<typeof listUserReservations>>[number];
+
+const STATUS_LABELS: Record<ReservationStatus, string> = koMessages.Reservation.status;
+
+// 시각을 한국 시간 "YYYY-MM-DD HH:mm" 으로 쓴다.
+// toISOString() 은 UTC 라서, 07:00 예약의 마감(05:00)이 "전날 20:00Z" 로 넘어가
+// 모델이 9시간 틀린 시각을 안내할 수 있었다.
+function formatKstDateTime(instant: Date): string {
+  const kst = new Date(instant.getTime() + KST_OFFSET_MS);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return (
+    `${kst.getUTCFullYear()}-${pad(kst.getUTCMonth() + 1)}-${pad(kst.getUTCDate())} ` +
+    `${pad(kst.getUTCHours())}:${pad(kst.getUTCMinutes())}`
+  );
+}
+
 // 예약 1건을 봇이 그대로 읽어줄 수 있는 짧은 문장으로 만든다.
 // 결제/환불처럼 데모인 항목은 넣지 않는다(system 가드의 결제 정직성과 충돌 방지).
-function describeReservation(
-  reservation: Awaited<ReturnType<typeof listUserReservations>>[number],
-  gymName: string,
-): string {
+function describeReservation(reservation: ToolReservation, gymName: string): string {
   const parts = [
     `${reservation.date} ${reservation.time}`,
     gymName,
     reservation.sport,
-    `상태=${reservation.status}`,
+    `상태: ${STATUS_LABELS[reservation.status]}`,
   ];
 
   if (reservation.status === "reserved") {
     const deadline = getUserReservationCancellationDeadline(reservation);
     if (deadline) {
-      parts.push(`취소가능시한=${deadline.toISOString()}`);
+      parts.push(`취소 가능: ${formatKstDateTime(deadline)}까지`);
     }
   }
 
   return parts.join(" / ");
+}
+
+// 다가오는 예약(예약 완료 + 시작 전)을 시작이 가까운 순으로 먼저 두고, 나머지는 받은 순서(최근 생성순)를 지킨다.
+// 받은 순서대로 앞의 몇 건만 자르면, 일찍 만들어 둔 다가오는 예약이 빠질 수 있었다.
+function upcomingFirst(reservations: ToolReservation[], now: Date): ToolReservation[] {
+  const upcoming: { reservation: ToolReservation; start: number }[] = [];
+  const rest: ToolReservation[] = [];
+  for (const reservation of reservations) {
+    const start = getReservationStartInstant(reservation.date, reservation.time);
+    if (reservation.status === "reserved" && start && start.getTime() > now.getTime()) {
+      upcoming.push({ reservation, start: start.getTime() });
+    } else {
+      rest.push(reservation);
+    }
+  }
+  upcoming.sort((a, b) => a.start - b.start);
+  return [...upcoming.map((item) => item.reservation), ...rest];
 }
 
 async function runGetMyReservations(
@@ -106,12 +142,16 @@ async function runGetMyReservations(
     status: isReservationStatusInput(status) ? status : undefined,
   });
 
+  // 모델은 오늘 날짜를 모른다. system 프롬프트에 넣으면 요청마다 달라져 캐시가 깨지므로 도구 결과에 넣는다.
+  const now = new Date();
+  const header = `조회 시각: ${formatKstDateTime(now)} (모든 시각은 한국 시간)`;
+
   if (reservations.length === 0) {
-    return { ok: true, text: "조회된 예약이 없습니다." };
+    return { ok: true, text: `${header}\n조회된 예약이 없습니다.` };
   }
 
-  // 최신순으로 상한만큼만. 시설명은 표시용이라 실패해도 id로 대체한다.
-  const recent = reservations.slice(0, MAX_RESERVATIONS_IN_RESULT);
+  // 다가오는 예약 먼저, 상한만큼만. 시설명은 표시용이라 실패해도 id로 대체한다.
+  const recent = upcomingFirst(reservations, now).slice(0, MAX_RESERVATIONS_IN_RESULT);
   const gymNames = new Map<string, string>();
   for (const reservation of recent) {
     if (gymNames.has(reservation.gymId)) continue;
@@ -134,7 +174,8 @@ async function runGetMyReservations(
   return {
     ok: true,
     text: [
-      `총 ${reservations.length}건 중 최근 ${recent.length}건:`,
+      header,
+      `총 ${reservations.length}건 중 ${recent.length}건(다가오는 예약을 시작이 가까운 순으로 먼저):`,
       ...lines,
       omitted > 0
         ? `(나머지 ${omitted}건은 생략됨. 전체는 마이페이지에서 확인하도록 안내하세요.)`

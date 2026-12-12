@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { listUserReservations, findById } = vi.hoisted(() => ({
   listUserReservations: vi.fn(),
@@ -164,6 +164,84 @@ describe("runFaqTool: get_my_reservations", () => {
     // 대화 전체를 끊지 않고 모델이 실패를 안내하게 한다.
     expect(result.is_error).toBe(true);
     expect(String(result.content)).toContain("조회하지 못했습니다");
+  });
+
+  describe("시각·상태·순서 (모델이 그대로 읽는 문장)", () => {
+    // 2026-12-11 00:30 KST
+    const NOW = new Date("2026-12-10T15:30:00.000Z");
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(NOW);
+      findById.mockResolvedValue({ id: "gym-1", name: "테스트체육관" });
+    });
+    afterEach(() => vi.useRealTimers());
+
+    async function runFor(list: unknown[]) {
+      listUserReservations.mockResolvedValue(list);
+      const result = await runFaqTool(
+        { id: "tu_t", name: "get_my_reservations", input: {} },
+        { userId: "owner-uid" },
+      );
+      return String(result.content);
+    }
+
+    it("취소 마감을 한국 시간으로 쓴다 (UTC 로 쓰면 07:00 예약의 마감이 전날 20:00 으로 읽힌다)", async () => {
+      const text = await runFor([reservation({ date: "2026-12-24", time: "07:00" })]);
+      expect(text).toContain("취소 가능: 2026-12-24 05:00까지");
+      expect(text).not.toContain("2026-12-23");
+      expect(text).not.toMatch(/\d{2}:\d{2}:\d{2}/); // ISO 형식이 남지 않는다
+    });
+
+    it("조회 시각(오늘)을 한국 시간으로 알려 준다", async () => {
+      const text = await runFor([]);
+      expect(text).toContain("조회 시각: 2026-12-11 00:30 (모든 시각은 한국 시간)");
+      expect(text).toContain("조회된 예약이 없습니다");
+    });
+
+    it("예약 상태를 화면과 같은 국문으로 쓴다", async () => {
+      const text = await runFor([
+        reservation({ id: "a", status: "no_show", date: "2026-12-01" }),
+        reservation({ id: "b", status: "used", date: "2026-11-30" }),
+        reservation({ id: "c", status: "cancelled", date: "2026-11-29" }),
+        reservation({ id: "d", status: "reserved", date: "2026-12-20" }),
+      ]);
+      expect(text).toContain("상태: 미이용");
+      expect(text).toContain("상태: 이용 완료");
+      expect(text).toContain("상태: 예약 취소");
+      expect(text).toContain("상태: 예약 완료");
+      expect(text).not.toMatch(/no_show|reserved|cancelled|used/);
+    });
+
+    it("다가오는 예약을 시작이 가까운 순으로 먼저 넣어, 최근에 만든 지난 예약에 밀려 잘리지 않는다", async () => {
+      // 받은 순서 = 최근 생성순. 다가오는 예약 2건은 가장 오래전에 만들었다.
+      const pastRecent = Array.from({ length: 6 }, (_, i) =>
+        reservation({ id: `past-${i}`, status: "used", date: `2026-11-${String(10 + i)}` }),
+      );
+      const text = await runFor([
+        ...pastRecent,
+        reservation({ id: "far", date: "2026-12-30", time: "09:00" }),
+        reservation({ id: "near", date: "2026-12-12", time: "18:00" }),
+      ]);
+      const lines = text.split("\n");
+      const first = lines.findIndex((line) => line.startsWith("2026-12-12 18:00"));
+      const second = lines.findIndex((line) => line.startsWith("2026-12-30 09:00"));
+      expect(first).toBeGreaterThan(-1);
+      expect(second).toBeGreaterThan(first);
+      expect(text).toContain("총 8건 중 5건");
+    });
+
+    it("시작 시각이 지난 예약 완료 예약은 다가오는 예약으로 치지 않는다", async () => {
+      const text = await runFor([
+        reservation({ id: "new", status: "used", date: "2026-12-05" }),
+        reservation({ id: "past-reserved", date: "2026-12-10", time: "23:00" }),
+      ]);
+      const lines = text.split("\n");
+      // 받은 순서(최근 생성순)를 그대로 지킨다.
+      expect(lines.findIndex((l) => l.startsWith("2026-12-05"))).toBeLessThan(
+        lines.findIndex((l) => l.startsWith("2026-12-10 23:00")),
+      );
+    });
   });
 
   it("알 수 없는 도구 이름은 is_error로 거절한다", async () => {
