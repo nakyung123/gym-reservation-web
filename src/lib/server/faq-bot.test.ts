@@ -26,13 +26,15 @@ vi.mock("@/lib/server/faq-tools", async (importActual) => {
 
 import {
   buildFaqSystemPrompt,
+  FAQ_EMPTY_NOTICE,
+  FAQ_REFUSAL_NOTICE,
   sanitizeFaqMessages,
   streamFaqAnswer,
   MAX_MESSAGE_CHARS,
   MAX_TURNS,
   type FaqMessage,
 } from "@/lib/server/faq-bot";
-import { MAX_TOOL_CALLS } from "@/lib/server/faq-tools";
+import { MAX_TOOL_CALLS, runFaqTool } from "@/lib/server/faq-tools";
 import { buildFaqKnowledgeText } from "@/lib/server/faq-knowledge";
 
 describe("sanitizeFaqMessages", () => {
@@ -172,8 +174,11 @@ describe("streamFaqAnswer", () => {
 
     expect(streamMock).toHaveBeenCalledTimes(1);
     const [params, options] = streamMock.mock.calls[0];
-    expect(params.model).toBe("claude-haiku-4-5");
-    expect(params.max_tokens).toBeGreaterThan(0);
+    expect(params.model).toBe("claude-haiku-5-5");
+    // 5.5 는 생각이 기본으로 켜지고 생각 토큰도 max_tokens 에 들어간다.
+    // 짧은 FAQ 답이라 effort 를 low 로 두고, 생각할 몫까지 1024 로 잡는다.
+    expect(params.output_config).toEqual({ effort: "low" });
+    expect(params.max_tokens).toBe(1024);
     expect(params.system[0].cache_control).toEqual({ type: "ephemeral" });
     expect(params.system[0].text).toContain("<faq>");
     expect(params.messages).toEqual([
@@ -182,6 +187,135 @@ describe("streamFaqAnswer", () => {
     expect(options.timeout).toBeGreaterThan(0);
     // 비로그인에는 도구를 주지 않는다(사용자 데이터 접근 경로 자체가 없다).
     expect(params.tools).toBeUndefined();
+  });
+});
+
+describe("streamFaqAnswer 빈 응답·거절", () => {
+  const original = process.env.ANTHROPIC_API_KEY;
+  const messages: FaqMessage[] = [{ role: "user", content: "가입은 어떻게 하나요?" }];
+
+  afterEach(() => {
+    process.env.ANTHROPIC_API_KEY = original;
+    vi.clearAllMocks();
+  });
+
+  async function collect(stream: AsyncIterable<string>) {
+    let text = "";
+    for await (const chunk of stream) text += chunk;
+    return text;
+  }
+
+  function streamOf(events: unknown[]) {
+    return {
+      async *[Symbol.asyncIterator]() {
+        for (const event of events) yield event;
+      },
+    };
+  }
+
+  it("답 글자가 하나도 없으면 빈 말풍선 대신 안내 문구를 보낸다", async () => {
+    process.env.ANTHROPIC_API_KEY = "test-key";
+    // 생각만 하다 max_tokens 에 닿은 경우: text_delta 가 없다.
+    streamMock.mockReturnValue(
+      streamOf([
+        { type: "content_block_delta", delta: { type: "thinking_delta", thinking: "" } },
+        { type: "message_delta", delta: { stop_reason: "max_tokens" } },
+      ]),
+    );
+
+    const out = await collect(await streamFaqAnswer(messages));
+
+    expect(out).toBe(FAQ_EMPTY_NOTICE);
+  });
+
+  it("모델이 거절하면 안내 문구를 보낸다", async () => {
+    process.env.ANTHROPIC_API_KEY = "test-key";
+    streamMock.mockReturnValue(
+      streamOf([{ type: "message_delta", delta: { stop_reason: "refusal" } }]),
+    );
+
+    const out = await collect(await streamFaqAnswer(messages));
+
+    expect(out).toBe(FAQ_REFUSAL_NOTICE);
+  });
+
+  it("답이 나오다 거절로 끊기면 나온 글 뒤에 안내 문구를 붙인다", async () => {
+    process.env.ANTHROPIC_API_KEY = "test-key";
+    streamMock.mockReturnValue(
+      streamOf([
+        { type: "content_block_delta", delta: { type: "text_delta", text: "가입은" } },
+        { type: "message_delta", delta: { stop_reason: "refusal" } },
+      ]),
+    );
+
+    const out = await collect(await streamFaqAnswer(messages));
+
+    expect(out).toBe(`가입은\n\n${FAQ_REFUSAL_NOTICE}`);
+  });
+
+  it("정상으로 끝난 답에는 아무것도 붙이지 않는다", async () => {
+    process.env.ANTHROPIC_API_KEY = "test-key";
+    streamMock.mockReturnValue(
+      streamOf([
+        { type: "content_block_delta", delta: { type: "text_delta", text: "이메일로 가입합니다." } },
+        { type: "message_delta", delta: { stop_reason: "end_turn" } },
+      ]),
+    );
+
+    const out = await collect(await streamFaqAnswer(messages));
+
+    expect(out).toBe("이메일로 가입합니다.");
+  });
+
+  it("도구 루프에서 거절되면 안내 문구를 보낸다", async () => {
+    process.env.ANTHROPIC_API_KEY = "test-key";
+    createMock.mockResolvedValue({ content: [], stop_reason: "refusal" });
+
+    const out = await collect(await streamFaqAnswer(messages, { userId: "u-1" }));
+
+    expect(out).toBe(FAQ_REFUSAL_NOTICE);
+  });
+
+  it("공백만 있는 답도 빈 응답으로 보고 안내 문구를 보낸다", async () => {
+    process.env.ANTHROPIC_API_KEY = "test-key";
+    streamMock.mockReturnValue(
+      streamOf([
+        { type: "content_block_delta", delta: { type: "text_delta", text: "\n " } },
+        { type: "message_delta", delta: { stop_reason: "end_turn" } },
+      ]),
+    );
+
+    const out = await collect(await streamFaqAnswer(messages));
+
+    expect(out).toContain(FAQ_EMPTY_NOTICE);
+  });
+
+  it("거절 응답에 tool_use 가 섞여 있어도 도구를 실행하지 않는다", async () => {
+    process.env.ANTHROPIC_API_KEY = "test-key";
+    createMock.mockResolvedValue({
+      content: [
+        { type: "tool_use", id: "tu_r", name: "get_my_reservations", input: {} },
+      ],
+      stop_reason: "refusal",
+    });
+
+    const out = await collect(await streamFaqAnswer(messages, { userId: "u-1" }));
+
+    expect(runFaqTool).not.toHaveBeenCalled();
+    expect(createMock).toHaveBeenCalledTimes(1);
+    expect(out).toBe(FAQ_REFUSAL_NOTICE);
+  });
+
+  it("도구 루프에서 생각만 하고 글이 없으면 안내 문구를 보낸다", async () => {
+    process.env.ANTHROPIC_API_KEY = "test-key";
+    createMock.mockResolvedValue({
+      content: [{ type: "thinking", thinking: "", signature: "sig" }],
+      stop_reason: "max_tokens",
+    });
+
+    const out = await collect(await streamFaqAnswer(messages, { userId: "u-1" }));
+
+    expect(out).toBe(FAQ_EMPTY_NOTICE);
   });
 });
 
@@ -212,6 +346,9 @@ describe("streamFaqAnswer 도구 루프", () => {
 
     expect(createMock).toHaveBeenCalledTimes(1);
     const [params] = createMock.mock.calls[0];
+    expect(params.model).toBe("claude-haiku-5-5");
+    expect(params.output_config).toEqual({ effort: "low" });
+    expect(params.max_tokens).toBe(1024);
     expect(params.tools).toBeDefined();
     expect(params.tools.length).toBeGreaterThan(0);
     // 사용자 정보를 system에 넣으면 캐싱 prefix가 매 요청 달라진다.
@@ -237,12 +374,13 @@ describe("streamFaqAnswer 도구 루프", () => {
 
   it("도구를 요청하면 실행 결과를 넣고 다시 묻는다", async () => {
     process.env.ANTHROPIC_API_KEY = "test-key";
+    // 5.5 는 tool_use 앞에 thinking 블록을 붙인다. 다음 요청에 그대로 돌려보내야 한다.
+    const firstContent = [
+      { type: "thinking", thinking: "", signature: "sig-1" },
+      { type: "tool_use", id: "tu_1", name: "get_my_reservations", input: {} },
+    ];
     createMock
-      .mockResolvedValueOnce({
-        content: [
-          { type: "tool_use", id: "tu_1", name: "get_my_reservations", input: {} },
-        ],
-      })
+      .mockResolvedValueOnce({ content: firstContent, stop_reason: "tool_use" })
       .mockResolvedValueOnce({
         content: [{ type: "text", text: "9월 10일 예약이 있습니다." }],
       });
@@ -256,16 +394,19 @@ describe("streamFaqAnswer 도구 루프", () => {
     // assistant(tool_use) → user(tool_result) 순으로 쌓인다.
     const roles = secondParams.messages.map((m: { role: string }) => m.role);
     expect(roles).toEqual(["user", "assistant", "user"]);
+    expect(secondParams.messages[1].content).toEqual(firstContent);
     expect(out).toContain("9월 10일");
   });
 
-  it("도구 호출 상한을 넘기면 도구 없이 마무리한다", async () => {
+  it("도구 호출 상한을 넘기면 도구를 못 쓰게 하고 마무리한다", async () => {
     process.env.ANTHROPIC_API_KEY = "test-key";
-    // 매번 도구만 요청하는 모델(루프 유도).
+    // 매번 도구만 요청하는 모델(루프 유도). 5.5 는 tool_use 앞에 thinking 블록을 붙인다.
     createMock.mockResolvedValue({
       content: [
+        { type: "thinking", thinking: "", signature: "sig-x" },
         { type: "tool_use", id: "tu_x", name: "get_my_reservations", input: {} },
       ],
+      stop_reason: "tool_use",
     });
     streamMock.mockReturnValue({
       async *[Symbol.asyncIterator]() {
@@ -284,7 +425,12 @@ describe("streamFaqAnswer 도구 루프", () => {
     expect(createMock).toHaveBeenCalledTimes(MAX_TOOL_CALLS);
     expect(streamMock).toHaveBeenCalledTimes(1);
     const [finalParams] = streamMock.mock.calls[0];
-    expect(finalParams.tools).toBeUndefined();
+    // tools 를 빼면 thinking 블록이 만들어질 때와 도구 목록이 달라져 API 가 400 을 낸다
+    // (2026-12-13 실제 호출로 확인). 도구 목록은 그대로 두고 호출만 막는다.
+    expect(finalParams.tools).toEqual(createMock.mock.calls[0][0].tools);
+    expect(finalParams.tool_choice).toEqual({ type: "none" });
+    expect(finalParams.model).toBe("claude-haiku-5-5");
+    expect(finalParams.output_config).toEqual({ effort: "low" });
     expect(out).toContain("마이페이지");
   });
 });
