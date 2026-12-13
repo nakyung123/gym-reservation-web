@@ -179,7 +179,9 @@ export async function streamFaqAnswer(
   // 도구가 필요 없으면 그 응답의 텍스트를 그대로 쓴다. 여기서 다시 stream을 부르면
   // 같은 답을 두 번 생성해 비용이 두 배가 된다.
   //
-  // MAX_TOOL_CALLS를 넘으면 도구를 빼고 한 번 더 물어 마무리한다(무한 호출 차단).
+  // MAX_TOOL_CALLS를 넘으면 도구 호출을 막고(tool_choice none) 한 번 더 물어 마무리한다
+  // (무한 호출 차단). tools 목록 자체를 빼면 안 된다. 5.5 의 thinking 블록은 만들어질 때의
+  // 도구 목록에 묶여 있어서, 목록이 달라지면 API 가 400 을 낸다(2026-12-13 실제 호출로 확인).
   let toolCallsUsed = 0;
 
   while (toolCallsUsed < MAX_TOOL_CALLS) {
@@ -196,7 +198,8 @@ export async function streamFaqAnswer(
       (block): block is Anthropic.ToolUseBlock => block.type === "tool_use",
     );
 
-    if (toolUses.length === 0) {
+    // 거절 응답은 tool_use 가 섞여 있어도 도구를 실행하지 않고 거절 안내로 끝낸다.
+    if (toolUses.length === 0 || response.stop_reason === "refusal") {
       return textChunksFromMessage(response);
     }
 
@@ -217,7 +220,12 @@ export async function streamFaqAnswer(
 
   return textChunksFromStream(
     client.messages.stream(
-      { ...base, messages: conversation },
+      {
+        ...base,
+        messages: conversation,
+        tools: FAQ_TOOLS,
+        tool_choice: { type: "none" },
+      },
       { timeout: TIMEOUT_MS },
     ),
   );
@@ -226,7 +234,7 @@ export async function streamFaqAnswer(
 /** 라우트가 소비하는 경계 타입. SDK 이벤트 모양을 라우트로 흘리지 않는다. */
 export type FaqTextStream = AsyncIterable<string>;
 
-// 답 끝에 붙일 안내 문구. 거절이면 거절 안내, 글이 하나도 없으면 빈 응답 안내.
+// 답 끝에 붙일 안내 문구. 거절이면 거절 안내, 글이 하나도 없으면(공백만 있어도) 빈 응답 안내.
 // 화면(use-faq-chat.ts)은 받은 글자를 그대로 보여 주므로, 여기서 채우지 않으면 빈 말풍선이 남는다.
 function closingNotice(
   stopReason: Anthropic.StopReason | null | undefined,
@@ -248,7 +256,7 @@ async function* textChunksFromStream(
       event.type === "content_block_delta" &&
       event.delta.type === "text_delta"
     ) {
-      if (event.delta.text) hasText = true;
+      if (event.delta.text.trim()) hasText = true;
       yield event.delta.text;
     } else if (event.type === "message_delta") {
       stopReason = event.delta.stop_reason ?? stopReason;
@@ -265,7 +273,7 @@ async function* textChunksFromMessage(
   let hasText = false;
   for (const block of message.content) {
     if (block.type === "text") {
-      if (block.text) hasText = true;
+      if (block.text.trim()) hasText = true;
       yield block.text;
     }
   }

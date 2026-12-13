@@ -34,7 +34,7 @@ import {
   MAX_TURNS,
   type FaqMessage,
 } from "@/lib/server/faq-bot";
-import { MAX_TOOL_CALLS } from "@/lib/server/faq-tools";
+import { MAX_TOOL_CALLS, runFaqTool } from "@/lib/server/faq-tools";
 import { buildFaqKnowledgeText } from "@/lib/server/faq-knowledge";
 
 describe("sanitizeFaqMessages", () => {
@@ -276,6 +276,36 @@ describe("streamFaqAnswer 빈 응답·거절", () => {
     expect(out).toBe(FAQ_REFUSAL_NOTICE);
   });
 
+  it("공백만 있는 답도 빈 응답으로 보고 안내 문구를 보낸다", async () => {
+    process.env.ANTHROPIC_API_KEY = "test-key";
+    streamMock.mockReturnValue(
+      streamOf([
+        { type: "content_block_delta", delta: { type: "text_delta", text: "\n " } },
+        { type: "message_delta", delta: { stop_reason: "end_turn" } },
+      ]),
+    );
+
+    const out = await collect(await streamFaqAnswer(messages));
+
+    expect(out).toContain(FAQ_EMPTY_NOTICE);
+  });
+
+  it("거절 응답에 tool_use 가 섞여 있어도 도구를 실행하지 않는다", async () => {
+    process.env.ANTHROPIC_API_KEY = "test-key";
+    createMock.mockResolvedValue({
+      content: [
+        { type: "tool_use", id: "tu_r", name: "get_my_reservations", input: {} },
+      ],
+      stop_reason: "refusal",
+    });
+
+    const out = await collect(await streamFaqAnswer(messages, { userId: "u-1" }));
+
+    expect(runFaqTool).not.toHaveBeenCalled();
+    expect(createMock).toHaveBeenCalledTimes(1);
+    expect(out).toBe(FAQ_REFUSAL_NOTICE);
+  });
+
   it("도구 루프에서 생각만 하고 글이 없으면 안내 문구를 보낸다", async () => {
     process.env.ANTHROPIC_API_KEY = "test-key";
     createMock.mockResolvedValue({
@@ -368,13 +398,15 @@ describe("streamFaqAnswer 도구 루프", () => {
     expect(out).toContain("9월 10일");
   });
 
-  it("도구 호출 상한을 넘기면 도구 없이 마무리한다", async () => {
+  it("도구 호출 상한을 넘기면 도구를 못 쓰게 하고 마무리한다", async () => {
     process.env.ANTHROPIC_API_KEY = "test-key";
-    // 매번 도구만 요청하는 모델(루프 유도).
+    // 매번 도구만 요청하는 모델(루프 유도). 5.5 는 tool_use 앞에 thinking 블록을 붙인다.
     createMock.mockResolvedValue({
       content: [
+        { type: "thinking", thinking: "", signature: "sig-x" },
         { type: "tool_use", id: "tu_x", name: "get_my_reservations", input: {} },
       ],
+      stop_reason: "tool_use",
     });
     streamMock.mockReturnValue({
       async *[Symbol.asyncIterator]() {
@@ -393,7 +425,10 @@ describe("streamFaqAnswer 도구 루프", () => {
     expect(createMock).toHaveBeenCalledTimes(MAX_TOOL_CALLS);
     expect(streamMock).toHaveBeenCalledTimes(1);
     const [finalParams] = streamMock.mock.calls[0];
-    expect(finalParams.tools).toBeUndefined();
+    // tools 를 빼면 thinking 블록이 만들어질 때와 도구 목록이 달라져 API 가 400 을 낸다
+    // (2026-12-13 실제 호출로 확인). 도구 목록은 그대로 두고 호출만 막는다.
+    expect(finalParams.tools).toEqual(createMock.mock.calls[0][0].tools);
+    expect(finalParams.tool_choice).toEqual({ type: "none" });
     expect(finalParams.model).toBe("claude-haiku-5-5");
     expect(finalParams.output_config).toEqual({ effort: "low" });
     expect(out).toContain("마이페이지");
