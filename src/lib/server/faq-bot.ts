@@ -9,15 +9,29 @@ import {
 } from "@/lib/server/faq-tools";
 
 // FAQ 안내봇 서버 모듈. 큐레이트된 FAQ 지식(SSOT, faq-knowledge.ts)을 system에 주입하고
-// 그 안에서만 답하게 한다. 도구·DB조회·RAG 없음. 응답은 스트리밍 텍스트.
+// 그 안에서만 답하게 한다. 로그인 사용자에게만 본인 예약 조회 도구(faq-tools.ts)를 준다.
+// RAG 없음. 응답은 스트리밍 텍스트.
 //
 // 비용/남용 경계는 route(rate limit 3단) + 아래 입력 캡 + max_tokens가 함께 책임진다.
 // 키 부재는 말없는 fallback 없이 throw한다(호출측이 명시 에러로 응답).
 
 // 공개·고볼륨 표면이라 비용/지연 우위인 haiku 선택(시연 시 opus로 토글 가능).
-const FAQ_MODEL = "claude-haiku-4-5";
-const MAX_TOKENS = 512; // 짧은 FAQ 답 상한(출력 비용 캡)
+// 되돌릴 때는 이 상수를 "claude-haiku-4-5" 로, FAQ_EFFORT 를 빼고, MAX_TOKENS 를 512 로 돌린다
+// (4.5 는 effort 를 받지 않는다).
+const FAQ_MODEL = "claude-haiku-5-5";
+// 5.5 는 생각(thinking)이 기본으로 켜지고 기본 effort 가 medium 이다. 짧은 FAQ 답이라 low.
+const FAQ_EFFORT = { effort: "low" } as const;
+// 생각 토큰도 max_tokens 에 들어간다. 512 면 답이 잘리거나 생각만 하고 끝날 수 있어 1024.
+const MAX_TOKENS = 1024;
 const TIMEOUT_MS = 15_000;
+
+// 답 글자가 하나도 없을 때(생각만 하다 max_tokens 에 닿음 등) 빈 말풍선 대신 보낸다.
+export const FAQ_EMPTY_NOTICE =
+  "[안내] 답변을 만들지 못했습니다. 질문을 조금 바꿔 다시 물어봐 주세요.";
+// 모델의 안전 분류기가 요청을 거절했을 때(stop_reason "refusal") 보낸다.
+// Haiku 5.5 에는 서버 쪽 대체 모델(fallbacks)이 없어 여기서 처리한다.
+export const FAQ_REFUSAL_NOTICE =
+  "[안내] 이 질문에는 답변을 드리기 어렵습니다. 서비스 이용에 관한 질문으로 다시 물어봐 주시거나 고객센터로 문의해 주세요.";
 
 // 입력 캡(비용·인젝션 경계). history는 클라가 보유·재전송하므로 서버에서 강제로 자른다.
 export const MAX_TURNS = 6; // 최근 6턴(약 3왕복)만 사용
@@ -112,9 +126,9 @@ function getClient(): Anthropic {
 
 // FAQ 응답 스트림을 시작한다(SDK MessageStream 반환). 키 부재 시 throw.
 //
-// system에 cache_control을 걸어 매 요청 동일 prefix를 캐시한다. 단 haiku-4-5의 최소 캐시
-// prefix는 4096토큰이라 FAQ 지식이 그보다 작으면 캐시는 silent하게 미적용된다(에러 아님 —
-// usage.cache_read_input_tokens로 실측 확인). 비용 천장은 route의 rate limit이 책임지므로
+// system에 cache_control을 걸어 매 요청 동일 prefix를 캐시한다. haiku-5-5의 최소 캐시
+// prefix는 512토큰이다(4.5 는 4096). 그보다 짧으면 캐시는 오류 없이 미적용되므로
+// usage.cache_read_input_tokens로 실측 확인한다. 비용 천장은 route의 rate limit이 책임지므로
 // 캐시 적중 여부와 무관하게 안전하다.
 //
 // context.userId가 있으면 조회 전용 도구를 함께 제공한다. 도구는 userId를 파라미터로
@@ -137,6 +151,14 @@ export async function streamFaqAnswer(
     },
   ];
 
+  // 세 요청(도구 없음, 도구 루프, 마무리)이 같은 모델·effort·상한·system 을 쓴다.
+  const base = {
+    model: FAQ_MODEL,
+    max_tokens: MAX_TOKENS,
+    output_config: FAQ_EFFORT,
+    system,
+  };
+
   const conversation: Anthropic.MessageParam[] = messages.map((message) => ({
     role: message.role,
     content: message.content,
@@ -146,7 +168,7 @@ export async function streamFaqAnswer(
     // 도구 없이 바로 스트리밍(기존 동작과 동일).
     return textChunksFromStream(
       client.messages.stream(
-        { model: FAQ_MODEL, max_tokens: MAX_TOKENS, system, messages: conversation },
+        { ...base, messages: conversation },
         { timeout: TIMEOUT_MS },
       ),
     );
@@ -157,15 +179,15 @@ export async function streamFaqAnswer(
   // 도구가 필요 없으면 그 응답의 텍스트를 그대로 쓴다. 여기서 다시 stream을 부르면
   // 같은 답을 두 번 생성해 비용이 두 배가 된다.
   //
-  // MAX_TOOL_CALLS를 넘으면 도구를 빼고 한 번 더 물어 마무리한다(무한 호출 차단).
+  // MAX_TOOL_CALLS를 넘으면 도구 호출을 막고(tool_choice none) 한 번 더 물어 마무리한다
+  // (무한 호출 차단). tools 목록 자체를 빼면 안 된다. 5.5 의 thinking 블록은 만들어질 때의
+  // 도구 목록에 묶여 있어서, 목록이 달라지면 API 가 400 을 낸다(2026-12-13 실제 호출로 확인).
   let toolCallsUsed = 0;
 
   while (toolCallsUsed < MAX_TOOL_CALLS) {
     const response = await client.messages.create(
       {
-        model: FAQ_MODEL,
-        max_tokens: MAX_TOKENS,
-        system,
+        ...base,
         messages: conversation,
         tools: FAQ_TOOLS,
       },
@@ -176,7 +198,8 @@ export async function streamFaqAnswer(
       (block): block is Anthropic.ToolUseBlock => block.type === "tool_use",
     );
 
-    if (toolUses.length === 0) {
+    // 거절 응답은 tool_use 가 섞여 있어도 도구를 실행하지 않고 거절 안내로 끝낸다.
+    if (toolUses.length === 0 || response.stop_reason === "refusal") {
       return textChunksFromMessage(response);
     }
 
@@ -197,7 +220,12 @@ export async function streamFaqAnswer(
 
   return textChunksFromStream(
     client.messages.stream(
-      { model: FAQ_MODEL, max_tokens: MAX_TOKENS, system, messages: conversation },
+      {
+        ...base,
+        messages: conversation,
+        tools: FAQ_TOOLS,
+        tool_choice: { type: "none" },
+      },
       { timeout: TIMEOUT_MS },
     ),
   );
@@ -206,26 +234,49 @@ export async function streamFaqAnswer(
 /** 라우트가 소비하는 경계 타입. SDK 이벤트 모양을 라우트로 흘리지 않는다. */
 export type FaqTextStream = AsyncIterable<string>;
 
+// 답 끝에 붙일 안내 문구. 거절이면 거절 안내, 글이 하나도 없으면(공백만 있어도) 빈 응답 안내.
+// 화면(use-faq-chat.ts)은 받은 글자를 그대로 보여 주므로, 여기서 채우지 않으면 빈 말풍선이 남는다.
+function closingNotice(
+  stopReason: Anthropic.StopReason | null | undefined,
+  hasText: boolean,
+): string | null {
+  if (stopReason === "refusal") {
+    return hasText ? `\n\n${FAQ_REFUSAL_NOTICE}` : FAQ_REFUSAL_NOTICE;
+  }
+  return hasText ? null : FAQ_EMPTY_NOTICE;
+}
+
 async function* textChunksFromStream(
   stream: ReturnType<Anthropic["messages"]["stream"]>,
 ): AsyncGenerator<string> {
+  let hasText = false;
+  let stopReason: Anthropic.StopReason | null = null;
   for await (const event of stream) {
     if (
       event.type === "content_block_delta" &&
       event.delta.type === "text_delta"
     ) {
+      if (event.delta.text.trim()) hasText = true;
       yield event.delta.text;
+    } else if (event.type === "message_delta") {
+      stopReason = event.delta.stop_reason ?? stopReason;
     }
   }
+  const notice = closingNotice(stopReason, hasText);
+  if (notice) yield notice;
 }
 
 // 도구 루프에서 이미 완성된 응답. 한 덩어리로 내보낸다(재생성 없음).
 async function* textChunksFromMessage(
   message: Anthropic.Message,
 ): AsyncGenerator<string> {
+  let hasText = false;
   for (const block of message.content) {
     if (block.type === "text") {
+      if (block.text.trim()) hasText = true;
       yield block.text;
     }
   }
+  const notice = closingNotice(message.stop_reason, hasText);
+  if (notice) yield notice;
 }
