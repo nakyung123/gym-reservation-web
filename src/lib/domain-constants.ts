@@ -27,6 +27,12 @@ export const RESERVATION_STATUSES = [
 // — 값을 바꾸면 양쪽(여기 + seed-demo-reservations.mjs의 DEMO_PREFIX)을 함께 고쳐야 한다.
 export const DEMO_RESERVATION_ID_PREFIX = "demo-rev-";
 
+// 한국 시간(UTC+9)과 UTC 의 차이. 한국은 서머타임이 없어 고정값이다.
+export const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+// 요일 이름. Date 의 getDay()·getUTCDay() 값(0 = 일요일 ~ 6 = 토요일) 순서다.
+export const KO_WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"] as const;
+
 export function isSport(value: unknown): value is Sport {
   return (
     typeof value === "string" && (SPORTS as readonly string[]).includes(value)

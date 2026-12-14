@@ -1,3 +1,4 @@
+import { KST_OFFSET_MS } from "@/lib/domain-constants";
 import type { Gym, Reservation, ReservationDraft } from "@/types/domain";
 
 export type ReservationRuleFailure =
@@ -105,7 +106,6 @@ function cancelFail(
 // 로컬 타임존 기반 new Date(y, m, d, ...)를 쓰면 환경마다 판정이 달라진다
 // (예: UTC 서버에서 취소 마감이 9시간 늦게 적용). 일일 리포트
 // (src/lib/server/daily-report-format.ts)와 동일하게 KST 오프셋을 명시 적용한다.
-const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
 type ParsedReservationDateTime = {
   year: number;

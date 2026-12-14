@@ -6,8 +6,7 @@ import {
   getReservationStartInstant,
   getUserReservationCancellationDeadline,
 } from "@/lib/reservation-rules";
-import { isReservationStatus } from "@/lib/domain-constants";
-import { KST_OFFSET_MS } from "@/lib/server/daily-report-format";
+import { isReservationStatus, KO_WEEKDAYS, KST_OFFSET_MS } from "@/lib/domain-constants";
 import type { ReservationStatus } from "@/types/domain";
 // 예약 상태의 국문 이름은 화면과 같은 번역 파일을 기준으로 쓴다(봇은 한국어로만 답한다).
 import koMessages from "../../../messages/ko.json";
@@ -78,14 +77,12 @@ type ToolReservation = Awaited<ReturnType<typeof listUserReservations>>[number];
 const STATUS_LABELS: Record<ReservationStatus, string> = koMessages.Reservation.status;
 
 // 요일을 붙여 넘긴다. 날짜만 주면 모델이 요일을 스스로 계산하다 틀렸다(2026-12-20 일요일을 "토" 로 씀).
-const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
-
 // 예약 날짜 문자열("YYYY-MM-DD", 한국 날짜)에 요일을 붙인다. 형식이 다르면 그대로 둔다.
 function withWeekday(date: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   if (!match) return date;
   const day = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))).getUTCDay();
-  return `${date}(${WEEKDAYS[day]})`;
+  return `${date}(${KO_WEEKDAYS[day]})`;
 }
 
 // 시각을 한국 시간 "YYYY-MM-DD(요일) HH:mm" 으로 쓴다.
@@ -96,7 +93,7 @@ function formatKstDateTime(instant: Date): string {
   const pad = (value: number) => String(value).padStart(2, "0");
   return (
     `${kst.getUTCFullYear()}-${pad(kst.getUTCMonth() + 1)}-${pad(kst.getUTCDate())}` +
-    `(${WEEKDAYS[kst.getUTCDay()]}) ${pad(kst.getUTCHours())}:${pad(kst.getUTCMinutes())}`
+    `(${KO_WEEKDAYS[kst.getUTCDay()]}) ${pad(kst.getUTCHours())}:${pad(kst.getUTCMinutes())}`
   );
 }
 
