@@ -84,3 +84,38 @@ describe("Firebase REST 요청 시간 제한", () => {
     await expect(tracked).resolves.toEqual({ ok: false, reason: "network" });
   });
 });
+
+describe("Firebase 비밀번호 확인 응답 구분", () => {
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_FIREBASE_API_KEY", "test-api-key");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  function stubResponse(status: number, body: unknown = {}) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify(body), { status })),
+    );
+  }
+
+  it.each([500, 503])("Firebase 가 %i 로 답하면 비밀번호 오류가 아니라 unavailable 로 끝난다", async (status) => {
+    stubResponse(status);
+    await expect(verifyEmailPassword("u@example.com", "pw")).resolves.toEqual({
+      ok: false,
+      reason: "unavailable",
+      status,
+    });
+  });
+
+  it.each([400, 429])("Firebase 가 %i 로 답하면 invalid-credentials 로 묶는다(계정 존재를 드러내지 않는다)", async (status) => {
+    stubResponse(status, { error: { message: "INVALID_LOGIN_CREDENTIALS" } });
+    await expect(verifyEmailPassword("u@example.com", "pw")).resolves.toEqual({
+      ok: false,
+      reason: "invalid-credentials",
+    });
+  });
+});

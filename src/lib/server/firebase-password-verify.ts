@@ -2,7 +2,7 @@ import "server-only";
 
 // Firebase Identity Toolkit REST로 이메일/비밀번호를 서버에서 검증한다.
 // 아이디 로그인 흐름에서 비밀번호를 클라이언트에 노출하지 않고 서버에서만 확인하기 위해 쓴다.
-// 성공 시 localId(uid)를 돌려준다. 실패(잘못된 비번/계정 없음/네트워크/설정)는 사유와 함께 ok:false.
+// 성공 시 localId(uid)를 돌려준다. 실패(잘못된 비번/계정 없음/Firebase 장애/네트워크/설정)는 사유와 함께 ok:false.
 // API 키는 클라이언트에도 노출되는 NEXT_PUBLIC_FIREBASE_API_KEY(공개값)를 그대로 사용한다.
 
 const SIGN_IN_ENDPOINT =
@@ -16,7 +16,9 @@ const FIREBASE_REST_TIMEOUT_MS = 5_000;
 
 export type VerifyPasswordResult =
   | { ok: true; uid: string }
-  | { ok: false; reason: "invalid-credentials" | "config" | "network" };
+  | { ok: false; reason: "invalid-credentials" | "config" | "network" }
+  // Firebase 가 5xx 로 답했다(Google 쪽 장애). 비밀번호 오류와 구분해 "다시 시도" 를 안내한다.
+  | { ok: false; reason: "unavailable"; status: number };
 
 export type VerifyResetCodeResult =
   | { ok: true; email: string }
@@ -84,7 +86,13 @@ export async function verifyEmailPassword(
   }
 
   if (!response.ok) {
+    // 5xx 는 Firebase 장애다. 공격자가 일으킬 수 없으므로 비밀번호 오류와 따로 알린다.
+    if (response.status >= 500) {
+      return { ok: false, reason: "unavailable", status: response.status };
+    }
     // 400 = INVALID_PASSWORD / EMAIL_NOT_FOUND / INVALID_LOGIN_CREDENTIALS 등.
+    // 429 도 여기에 둔다. 계정별 시도 제한이 429 로 온다면, 따로 알릴 때 틀린 비밀번호를 반복해
+    // 특정 아이디만 다른 응답으로 바꿔 그 아이디가 있는지 알아낼 수 있다(2026-12-14 사용자 결정).
     // enumeration 방지를 위해 사유를 하나로 묶는다.
     return { ok: false, reason: "invalid-credentials" };
   }
