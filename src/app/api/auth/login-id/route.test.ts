@@ -190,6 +190,20 @@ describe("POST /api/auth/login-id", () => {
     expect(verifyEmailPassword).not.toHaveBeenCalled();
   });
 
+  it("너무 긴 비밀번호(4096자 초과)는 있는 아이디여도 Firebase 를 부르지 않고 generic 401", async () => {
+    await createProfile("auth-user-long", "loginlong1");
+
+    const response = await POST(
+      requestFor({ loginId: "loginlong1", password: "a".repeat(4097) }),
+    );
+    const body = (await response.json()) as { message?: string };
+
+    expect(response.status).toBe(401);
+    expect(body.message).toBe("아이디 또는 비밀번호가 올바르지 않습니다.");
+    expect(getUser).not.toHaveBeenCalled();
+    expect(verifyEmailPassword).not.toHaveBeenCalled();
+  });
+
   it("이메일이 없는 계정은 generic 401", async () => {
     await createProfile("auth-user-3", "loginnone1");
     getUser.mockResolvedValue({ uid: "auth-user-3", email: undefined });
