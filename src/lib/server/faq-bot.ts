@@ -209,8 +209,10 @@ export async function streamFaqAnswer(
       (block): block is Anthropic.ToolUseBlock => block.type === "tool_use",
     );
 
-    // 거절 응답은 tool_use 가 섞여 있어도 도구를 실행하지 않고 거절 안내로 끝낸다.
-    if (toolUses.length === 0 || response.stop_reason === "refusal") {
+    // 도구는 응답이 도구 요청(stop_reason "tool_use")으로 끝났을 때만 실행한다.
+    // 거절(refusal)이나 길이 상한(max_tokens)으로 끝난 응답의 tool_use 는 실행하지 않는다.
+    // max_tokens 로 끊긴 tool_use 는 입력이 잘렸을 수 있다. 이때는 나온 글과 끊김 안내로 끝낸다.
+    if (toolUses.length === 0 || response.stop_reason !== "tool_use") {
       return textChunksFromMessage(response);
     }
 

@@ -353,6 +353,23 @@ describe("streamFaqAnswer 빈 응답·거절", () => {
     expect(out).toBe(FAQ_REFUSAL_NOTICE);
   });
 
+  it("max_tokens 로 끊긴 응답의 tool_use 는 실행하지 않고 끊김 안내로 끝낸다", async () => {
+    process.env.ANTHROPIC_API_KEY = "test-key";
+    createMock.mockResolvedValue({
+      content: [
+        { type: "text", text: "예약을 확인해 볼게요." },
+        { type: "tool_use", id: "tu_m", name: "get_my_reservations", input: {} },
+      ],
+      stop_reason: "max_tokens",
+    });
+
+    const out = await collect(await streamFaqAnswer(messages, { userId: "u-1" }));
+
+    expect(runFaqTool).not.toHaveBeenCalled();
+    expect(createMock).toHaveBeenCalledTimes(1);
+    expect(out).toBe(`예약을 확인해 볼게요.\n\n${FAQ_TRUNCATED_NOTICE}`);
+  });
+
   it("도구 루프에서 생각만 하고 글이 없으면 안내 문구를 보낸다", async () => {
     process.env.ANTHROPIC_API_KEY = "test-key";
     createMock.mockResolvedValue({
