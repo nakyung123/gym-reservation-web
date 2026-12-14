@@ -1,4 +1,4 @@
-import { KST_OFFSET_MS } from "@/lib/domain-constants";
+import { KO_WEEKDAYS, KST_OFFSET_MS } from "@/lib/domain-constants";
 import type { Gym, Reservation, ReservationDraft } from "@/types/domain";
 
 export type ReservationRuleFailure =
@@ -169,15 +169,8 @@ export function isValidReservationDateValue(dateValue: string) {
   return parseReservationDateTime(dateValue, "00:00") !== null;
 }
 
-const weekdayLabels = [
-  "일요일",
-  "월요일",
-  "화요일",
-  "수요일",
-  "목요일",
-  "금요일",
-  "토요일",
-];
+// 휴관 규칙 문장("매월 둘째 화요일")과 맞춰 보는 요일 이름. 요일 순서는 KO_WEEKDAYS 하나를 따른다.
+const weekdayLabels = KO_WEEKDAYS.map((weekday) => `${weekday}요일`);
 const ordinalLabels = [
   "첫째",
   "둘째",
