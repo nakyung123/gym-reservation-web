@@ -14,9 +14,11 @@ const prisma = new PrismaClient();
 // 부하 테스트가 만든 예약은 이 prefix의 userId를 가진다 → clean이 정확히 이것만 지운다.
 const UID_PREFIX = "k6load-";
 
-// 정원 인자: 없으면 10(2026-11-23 측정과 같음). 정원 3·10 전후 비교(2026-12-08)에서 정원 3 을 쓴다.
+// prepare 의 정원 인자를 뺐을 때의 정원(2026-11-23 측정과 같음). 정원 3·10 전후 비교(2026-12-08)에서는 3 을 넘긴다.
+const DEFAULT_CAPACITY = 10;
+
 function parseCapacity(arg) {
-  if (arg === undefined) return 10;
+  if (arg === undefined) return DEFAULT_CAPACITY;
   const n = Number(arg);
   if (!Number.isInteger(n) || n < 1) {
     throw new Error(`정원은 1 이상의 정수여야 합니다: ${arg}`);
@@ -24,7 +26,7 @@ function parseCapacity(arg) {
   return n;
 }
 
-async function pickTarget(capacity = 10) {
+async function pickTarget(capacity = DEFAULT_CAPACITY) {
   const gym = await prisma.gym.findFirst({
     where: { isActive: true },
     include: { sports: true },
