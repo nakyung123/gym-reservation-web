@@ -14,6 +14,7 @@ updates:
     # 작은 업데이트(minor·patch)는 한 PR 로 묶어 PR 수를 줄인다. major 는 따로 연다.
     groups:
       npm-minor-patch:
+        patterns: ["*"]
         update-types: ["minor", "patch"]
 
   - package-ecosystem: "github-actions"
