@@ -1,5 +1,17 @@
 @import "tailwindcss";
 
+/* 본문 글꼴(Noto Sans KR)을 받기 전에 대신 그리는 Arial 의 크기·줄 높이를 Noto Sans KR 에 맞춘다.
+   글꼴이 바뀔 때 글줄이 덜 밀린다. 값은 next/font/google 을 쓰던 때(2026-12-14 까지) 자동으로 만들던 것과 같다
+   (next 16.2.9 getFallbackFontOverrideMetrics("Noto Sans KR") 출력). 한글은 Arial 에 없어 이 보정을 받지 않는다. */
+@font-face {
+  font-family: "Noto Sans KR Fallback";
+  src: local("Arial");
+  ascent-override: 110.73%;
+  descent-override: 27.49%;
+  line-gap-override: 0%;
+  size-adjust: 104.76%;
+}
+
 /* ============================================================
    디자인 토큰 (SSOT). 색·타이포·모양·레이아웃의 단일 기준점.
    규칙/사용법은 repo 루트 DESIGN.md 참고.
@@ -9,7 +21,7 @@
 :root {
   /* 한국어 본문 폰트. layout.tsx 가 불러오는 @fontsource-variable/noto-sans-kr 의 글꼴 이름.
      가변 글꼴 하나로 400·500·700·800 굵기를 모두 낸다. */
-  --font-noto-sans-kr: "Noto Sans KR Variable";
+  --font-noto-sans-kr: "Noto Sans KR Variable", "Noto Sans KR Fallback";
 
   /* 중립 캔버스 — 화면의 90% */
   --background: #f8fafc;

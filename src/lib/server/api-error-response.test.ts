@@ -66,6 +66,31 @@ describe("serverErrorResponse", () => {
     expect(errorSpy.mock.calls.flat().join(" ")).not.toContain("raw database");
   });
 
+  it("Firebase Admin SDK 의 앱 오류 코드(app/...)는 서버 로그에 남긴다", () => {
+    const errorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+
+    const adminError = new Error("raw network detail") as Error & { code: string };
+    adminError.name = "FirebaseAppError";
+    adminError.code = "app/network-timeout";
+
+    const response = serverErrorResponse(
+      "로그인 처리 중 오류가 발생했습니다. 다시 시도해 주세요.",
+      "[login-id] Firebase 사용자 조회 실패",
+      adminError,
+      502,
+    );
+
+    expect(response.status).toBe(502);
+    expect(errorSpy).toHaveBeenCalledWith("[login-id] Firebase 사용자 조회 실패", {
+      errorType: "Error",
+      name: "FirebaseAppError",
+      code: "app/network-timeout",
+    });
+    expect(errorSpy.mock.calls.flat().join(" ")).not.toContain("raw network");
+  });
+
   it("허용된 오류 코드 형태가 아니면 code도 서버 로그에 남기지 않는다", () => {
     const errorSpy = vi
       .spyOn(console, "error")

@@ -28,7 +28,9 @@ export type ReservationEmailOutcome =
 
 type RefundInfo = { amount: number; refunded: boolean } | null;
 
-function appBaseUrl(): string | null {
+// 사이트 주소(끝의 / 없음). 메일 속 링크와 sitemap·robots(src/app/sitemap.ts, robots.ts)가 같이 쓴다.
+// APP_BASE_URL 을 먼저 쓰고, 비어 있으면 Vercel 운영 도메인, 둘 다 없으면 null.
+export function appBaseUrl(): string | null {
   const explicit = process.env.APP_BASE_URL?.trim();
   if (explicit) return explicit.replace(/\/+$/, "");
   const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();

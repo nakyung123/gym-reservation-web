@@ -167,6 +167,14 @@ describe("FAQ 지식: 최근 기능 반영", () => {
     expect(text).toContain("'글쓰기'");
     expect(text).toContain("'문의 내역'");
   });
+
+  it("예약 취소·QR 위치를 지금 화면 이름(마이페이지 예약 내역, 실제 버튼 이름)으로 안내한다", () => {
+    const text = buildFaqKnowledgeText("none");
+    // /reservations 는 마이페이지로 넘어간다. 예전 화면 이름 "예약 조회(내 예약)" 를 쓰지 않는다.
+    expect(text).not.toContain("예약 조회(내 예약)");
+    expect(text).toContain("마이페이지 예약 내역에서 해당 예약의 '자세히 보기'");
+    expect(text).toContain("'QR 보기' 버튼");
+  });
 });
 
 describe("streamFaqAnswer", () => {
@@ -351,6 +359,23 @@ describe("streamFaqAnswer 빈 응답·거절", () => {
     expect(runFaqTool).not.toHaveBeenCalled();
     expect(createMock).toHaveBeenCalledTimes(1);
     expect(out).toBe(FAQ_REFUSAL_NOTICE);
+  });
+
+  it("max_tokens 로 끊긴 응답의 tool_use 는 실행하지 않고 끊김 안내로 끝낸다", async () => {
+    process.env.ANTHROPIC_API_KEY = "test-key";
+    createMock.mockResolvedValue({
+      content: [
+        { type: "text", text: "예약을 확인해 볼게요." },
+        { type: "tool_use", id: "tu_m", name: "get_my_reservations", input: {} },
+      ],
+      stop_reason: "max_tokens",
+    });
+
+    const out = await collect(await streamFaqAnswer(messages, { userId: "u-1" }));
+
+    expect(runFaqTool).not.toHaveBeenCalled();
+    expect(createMock).toHaveBeenCalledTimes(1);
+    expect(out).toBe(`예약을 확인해 볼게요.\n\n${FAQ_TRUNCATED_NOTICE}`);
   });
 
   it("도구 루프에서 생각만 하고 글이 없으면 안내 문구를 보낸다", async () => {

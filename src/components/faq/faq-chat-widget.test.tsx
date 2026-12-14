@@ -9,9 +9,10 @@ import { FaqChatWidget } from "@/components/faq/faq-chat-widget";
 // fetch를 모킹해 네트워크 없이 위젯 상태 전이(닫힘/열림·웰컴·스트림 렌더·429 안내)를 검증한다.
 // vitest.unit.config.ts include 대상(파일 상단 @vitest-environment jsdom로 DOM 활성화).
 //
-// 위젯은 홈("/")에서만 렌더된다(pathname !== "/"면 null). jsdom에는 next 라우터 컨텍스트가 없어
-// usePathname()이 null을 반환하므로, 홈에 있는 상황을 시뮬레이션하려면 "/"로 모킹해야 한다.
-vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
+// 위젯은 홈("/")과 문의·FAQ 화면("/faq")에서만 렌더된다. jsdom에는 next 라우터 컨텍스트가 없어
+// usePathname()이 null을 반환하므로, 경로를 모킹해야 한다. 기본은 홈이고 경로별 테스트에서 바꾼다.
+const { pathRef } = vi.hoisted(() => ({ pathRef: { current: "/" } }));
+vi.mock("next/navigation", () => ({ usePathname: () => pathRef.current }));
 
 // 인증 세션을 직접 제어해 "로그인 주체가 바뀌면 대화가 비워지는가"를 검증한다.
 // (위젯은 루트 레이아웃 상주라 로그아웃해도 언마운트되지 않는다.)
@@ -78,6 +79,19 @@ describe("FaqChatWidget", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    pathRef.current = "/";
+  });
+
+  it.each(["/", "/faq"])("%s 에서는 상담 버튼을 보여준다", (path) => {
+    pathRef.current = path;
+    renderWidget();
+    expect(screen.getByRole("button", { name: "채팅 상담 열기" })).toBeTruthy();
+  });
+
+  it.each(["/gyms", "/mypage", "/faq/extra"])("%s 에서는 상담 버튼을 보여주지 않는다", (path) => {
+    pathRef.current = path;
+    renderWidget();
+    expect(screen.queryByRole("button", { name: "채팅 상담 열기" })).toBeNull();
   });
 
   it("닫힘 상태에서 토글 버튼을 보여주고, 열면 웰컴과 예시 질문을 보여준다", () => {

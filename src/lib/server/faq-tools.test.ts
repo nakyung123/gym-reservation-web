@@ -266,6 +266,26 @@ describe("runFaqTool: get_my_reservations", () => {
       expect(text).toContain("다가오는 예약(예약 완료이고 아직 시작 전): 0건");
     });
 
+    it("지금 막 시작하는 예약(시작 시각 = 조회 시각)은 다가오는 예약으로 치지 않는다", async () => {
+      // NOW = 2026-12-11 00:30 KST
+      const text = await runFor([reservation({ id: "now", date: "2026-12-11", time: "00:30" })]);
+      expect(text).toContain(`${UPCOMING_COUNT_LABEL}: 0건`);
+    });
+
+    it("날짜·시각을 읽지 못한 예약은 요일을 붙이지 않고 다가오는 예약으로 치지 않는다", async () => {
+      const text = await runFor([
+        // 조회 시각(2026-12-11) 뒤의 없는 날짜. 다음 달(2027-03-02)로 넘겨 읽으면 다가오는 예약으로 세어진다.
+        reservation({ id: "no-day", date: "2027-02-30", time: "10:00" }),
+        reservation({ id: "bad-format", date: "2026/12/20", time: "10:00" }),
+        reservation({ id: "bad-time", date: "2026-12-20", time: "aa:bb" }),
+      ]);
+      // 달력에 없는 날짜에 다음 달(3월 2일)의 요일을 붙이지 않는다.
+      expect(text).toContain("2027-02-30 10:00");
+      expect(text).not.toContain("2027-02-30(");
+      expect(text).toContain("2026/12/20 10:00");
+      expect(text).toContain(`${UPCOMING_COUNT_LABEL}: 0건`);
+    });
+
     it("다가오는 예약이 표시 상한(5건)보다 많아도 다가오는 수는 전부 센다", async () => {
       const upcoming = Array.from({ length: 8 }, (_, i) =>
         reservation({ id: `up-${i}`, date: `2026-12-${String(20 + i)}` }),

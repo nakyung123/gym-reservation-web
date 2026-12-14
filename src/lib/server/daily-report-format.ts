@@ -8,9 +8,10 @@
 //   현재 status로 거르지 않으므로 cron이 두 번 실행돼도 숫자가 흔들리지 않는다(멱등).
 // - 금액은 "매출/정산"이 아니라 "예약가치(booked value)"다. 결제 연동 전이라 실제 수금액이 아니다.
 
+import "server-only";
+import { KST_OFFSET_MS } from "@/lib/domain-constants";
 import type { AiBrief } from "@/lib/server/ai-brief";
 
-export const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // UTC instant를 KST 벽시계 기준 "YYYY-MM-DD"로 변환한다.

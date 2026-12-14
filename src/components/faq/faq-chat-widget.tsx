@@ -21,6 +21,9 @@ const EXAMPLE_QUESTIONS = [
   "결제는 어떻게 하나요?",
 ];
 
+// 위젯을 보이는 화면. 같은 주소만 맞춘다(하위 경로는 넣지 않는다).
+const CHAT_WIDGET_PATHS: ReadonlySet<string> = new Set(["/", "/faq"]);
+
 const FOCUSABLE =
   'button:not([disabled]), input:not([disabled]), [href], textarea:not([disabled])';
 
@@ -103,8 +106,8 @@ export function FaqChatWidget() {
     send(question);
   }
 
-  // 문의하기 위젯은 홈에서만 노출한다.
-  if (pathname !== "/") {
+  // 문의하기 위젯은 홈과 문의·FAQ 화면에서만 노출한다.
+  if (!pathname || !CHAT_WIDGET_PATHS.has(pathname)) {
     return null;
   }
 

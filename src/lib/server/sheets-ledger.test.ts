@@ -9,6 +9,7 @@ const {
   batchUpdate,
   reservationFindMany,
   gymFindMany,
+  sheetsFactory,
 } = vi.hoisted(() => ({
   valuesUpdate: vi.fn(),
   valuesClear: vi.fn(),
@@ -16,18 +17,22 @@ const {
   batchUpdate: vi.fn(),
   reservationFindMany: vi.fn(),
   gymFindMany: vi.fn(),
+  sheetsFactory: vi.fn(),
 }));
 
 vi.mock("googleapis", () => ({
   google: {
     auth: { GoogleAuth: class {} },
-    sheets: () => ({
-      spreadsheets: {
-        get: spreadsheetsGet,
-        batchUpdate,
-        values: { update: valuesUpdate, clear: valuesClear },
-      },
-    }),
+    sheets: (options: unknown) => {
+      sheetsFactory(options);
+      return {
+        spreadsheets: {
+          get: spreadsheetsGet,
+          batchUpdate,
+          values: { update: valuesUpdate, clear: valuesClear },
+        },
+      };
+    },
   },
 }));
 
@@ -42,6 +47,7 @@ import {
   buildDetailRows,
   buildSummaryRows,
   computeLedgerSummary,
+  SHEETS_REQUEST_TIMEOUT_MS,
   syncReservationLedger,
   type LedgerReservation,
 } from "@/lib/server/sheets-ledger";
@@ -193,6 +199,12 @@ describe("syncReservationLedger", () => {
     gymFindMany.mockResolvedValue([{ id: "g1", name: "강남장" }]);
 
     const result = await syncReservationLedger();
+
+    // 시트가 응답하지 않아도 cron 이 함수 한도까지 멈추지 않게 요청별 시간 제한을 넘긴다.
+    expect(SHEETS_REQUEST_TIMEOUT_MS).toBe(10_000);
+    expect(sheetsFactory).toHaveBeenCalledWith(
+      expect.objectContaining({ version: "v4", timeout: SHEETS_REQUEST_TIMEOUT_MS }),
+    );
 
     // 두 탭 mirror: clear 2회(전체 열) + update 2회
     expect(valuesClear).toHaveBeenCalledTimes(2);

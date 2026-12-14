@@ -325,6 +325,11 @@ END $$;`,
     ).toEqual(["t"]);
   });
 
+  it("CREATE TABLE IF NOT EXISTS 로 처음 만든 테이블에 RLS 가 없으면 찾는다", () => {
+    // "IF NOT EXISTS 면 검사에서 뺀다" 로 잘못 고치면 이 테스트가 실패한다.
+    expect(tablesWithoutRls(`CREATE TABLE IF NOT EXISTS "t" ("id" TEXT);`)).toEqual(["t"]);
+  });
+
   it("CREATE TABLE IF NOT EXISTS 가 이미 있는 테이블을 만나면 켜 둔 RLS 를 유지한다", () => {
     expect(
       tablesWithoutRls(

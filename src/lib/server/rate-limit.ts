@@ -146,6 +146,9 @@ function hashIdentifier(scope: string, identifier: string): string {
 // Vercel/Cloudflare reverse proxy 환경에서 x-forwarded-for의 첫 IP가 클라이언트 IP다.
 // 이 신뢰는 reverse proxy(Vercel 등) 신뢰에 기반한다. 직접 Origin이 노출되어 있으면
 // 위조 가능하다는 점을 운영자가 인지해야 한다.
+// 운영 확인(2026-12-14): 운영 주소에 X-Forwarded-For·X-Real-IP 를 요청마다 다른 가짜 IP 로 넣어
+// /api/auth/login-id-by-email(IP당 5분 20회)을 21번 불렀더니 21번째가 429 였다. Vercel 이 이 헤더를
+// 실제 접속 IP 로 덮어써, 운영에서는 헤더 위조로 IP 제한을 피할 수 없다.
 // 추출 실패 시 "unknown-ip" sentinel을 반환한다(silent fallback 아님: 명시 sentinel).
 export function extractClientIp(headers: Headers): string {
   const xff = headers.get("x-forwarded-for");
