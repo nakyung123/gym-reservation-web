@@ -28,6 +28,7 @@ import {
   buildFaqSystemPrompt,
   FAQ_EMPTY_NOTICE,
   FAQ_REFUSAL_NOTICE,
+  FAQ_TRUNCATED_NOTICE,
   sanitizeFaqMessages,
   streamFaqAnswer,
   MAX_MESSAGE_CHARS,
@@ -108,6 +109,24 @@ describe("buildFaqSystemPrompt", () => {
     // 인젝션 경계 가드
     expect(prompt).toContain("데이터");
     expect(prompt).toContain("<faq>");
+  });
+
+  it("답 길이 규칙과 길어질 때의 안내 방법을 담는다", () => {
+    const prompt = buildFaqSystemPrompt();
+    // 모델은 글자 수를 정확히 세지 못해 문장 수·항목 수로 정한다.
+    expect(prompt).toContain("문장은 4개 이하");
+    expect(prompt).toContain("목록은 5개 이하");
+    // 한 번에 담기 어려우면 핵심만 + 자세한 화면 안내 + 이어서 묻기.
+    expect(prompt).toContain("가장 중요한 내용만 먼저");
+    expect(prompt).toContain("이어서 물어");
+    // 다가오는 예약이 4건 이상이면 가까운 3건 + 예약 내역 안내. 도구의 "총 N건"은 지난·취소
+    // 예약까지 센 수라 다가오는 예약 수로 말하지 않게 한다.
+    expect(prompt).toContain("4건 이상이면");
+    expect(prompt).toContain("3건까지만");
+    expect(prompt).toContain("마이페이지 예약 내역");
+    expect(prompt).toContain("다가오는 예약의 수로 말하지 마세요");
+    // 줄여 답해도 결제 정직성 문장은 남긴다.
+    expect(prompt).toContain("실제 돈이 오가지 않는다는 내용은 빼지 마세요");
   });
 });
 
@@ -251,6 +270,32 @@ describe("streamFaqAnswer 빈 응답·거절", () => {
     const out = await collect(await streamFaqAnswer(messages));
 
     expect(out).toBe(`가입은\n\n${FAQ_REFUSAL_NOTICE}`);
+  });
+
+  it("답이 나오다 max_tokens 로 끊기면 끊겼다는 안내를 붙인다", async () => {
+    process.env.ANTHROPIC_API_KEY = "test-key";
+    streamMock.mockReturnValue(
+      streamOf([
+        { type: "content_block_delta", delta: { type: "text_delta", text: "결제는" } },
+        { type: "message_delta", delta: { stop_reason: "max_tokens" } },
+      ]),
+    );
+
+    const out = await collect(await streamFaqAnswer(messages));
+
+    expect(out).toBe(`결제는\n\n${FAQ_TRUNCATED_NOTICE}`);
+  });
+
+  it("도구 루프에서 답이 max_tokens 로 끊겨도 끊겼다는 안내를 붙인다", async () => {
+    process.env.ANTHROPIC_API_KEY = "test-key";
+    createMock.mockResolvedValue({
+      content: [{ type: "text", text: "예약은" }],
+      stop_reason: "max_tokens",
+    });
+
+    const out = await collect(await streamFaqAnswer(messages, { userId: "u-1" }));
+
+    expect(out).toBe(`예약은\n\n${FAQ_TRUNCATED_NOTICE}`);
   });
 
   it("정상으로 끝난 답에는 아무것도 붙이지 않는다", async () => {
