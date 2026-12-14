@@ -77,15 +77,26 @@ type ToolReservation = Awaited<ReturnType<typeof listUserReservations>>[number];
 
 const STATUS_LABELS: Record<ReservationStatus, string> = koMessages.Reservation.status;
 
-// 시각을 한국 시간 "YYYY-MM-DD HH:mm" 으로 쓴다.
+// 요일을 붙여 넘긴다. 날짜만 주면 모델이 요일을 스스로 계산하다 틀렸다(2026-12-20 일요일을 "토" 로 씀).
+const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+
+// 예약 날짜 문자열("YYYY-MM-DD", 한국 날짜)에 요일을 붙인다. 형식이 다르면 그대로 둔다.
+function withWeekday(date: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!match) return date;
+  const day = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))).getUTCDay();
+  return `${date}(${WEEKDAYS[day]})`;
+}
+
+// 시각을 한국 시간 "YYYY-MM-DD(요일) HH:mm" 으로 쓴다.
 // toISOString() 은 UTC 라서, 07:00 예약의 마감(05:00)이 "전날 20:00Z" 로 넘어가
 // 모델이 9시간 틀린 시각을 안내할 수 있었다.
 function formatKstDateTime(instant: Date): string {
   const kst = new Date(instant.getTime() + KST_OFFSET_MS);
   const pad = (value: number) => String(value).padStart(2, "0");
   return (
-    `${kst.getUTCFullYear()}-${pad(kst.getUTCMonth() + 1)}-${pad(kst.getUTCDate())} ` +
-    `${pad(kst.getUTCHours())}:${pad(kst.getUTCMinutes())}`
+    `${kst.getUTCFullYear()}-${pad(kst.getUTCMonth() + 1)}-${pad(kst.getUTCDate())}` +
+    `(${WEEKDAYS[kst.getUTCDay()]}) ${pad(kst.getUTCHours())}:${pad(kst.getUTCMinutes())}`
   );
 }
 
@@ -93,7 +104,7 @@ function formatKstDateTime(instant: Date): string {
 // 결제/환불처럼 데모인 항목은 넣지 않는다(system 가드의 결제 정직성과 충돌 방지).
 function describeReservation(reservation: ToolReservation, gymName: string): string {
   const parts = [
-    `${reservation.date} ${reservation.time}`,
+    `${withWeekday(reservation.date)} ${reservation.time}`,
     gymName,
     reservation.sport,
     `상태: ${STATUS_LABELS[reservation.status]}`,

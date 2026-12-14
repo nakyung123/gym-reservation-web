@@ -193,14 +193,27 @@ describe("runFaqTool: get_my_reservations", () => {
 
     it("취소 마감을 한국 시간으로 쓴다 (UTC 로 쓰면 07:00 예약의 마감이 전날 20:00 으로 읽힌다)", async () => {
       const text = await runFor([reservation({ date: "2026-12-24", time: "07:00" })]);
-      expect(text).toContain("취소 가능: 2026-12-24 05:00까지");
+      expect(text).toContain("취소 가능: 2026-12-24(목) 05:00까지");
       expect(text).not.toContain("2026-12-23");
       expect(text).not.toMatch(/\d{2}:\d{2}:\d{2}/); // ISO 형식이 남지 않는다
     });
 
+    it("예약 날짜에 한국 날짜 기준 요일을 붙인다(모델이 요일을 스스로 계산하다 틀렸다)", async () => {
+      const text = await runFor([
+        reservation({ id: "sun", date: "2026-12-20", time: "10:00" }),
+        reservation({ id: "mon", date: "2026-12-21", time: "00:30" }),
+        reservation({ id: "leap", date: "2028-02-29", time: "23:30" }),
+      ]);
+      expect(text).toContain("2026-12-20(일) 10:00");
+      expect(text).toContain("2026-12-21(월) 00:30");
+      expect(text).toContain("2028-02-29(화) 23:30");
+      // 00:30 예약의 마감은 전날 22:30 이고, 요일도 전날(일요일)이어야 한다.
+      expect(text).toContain("취소 가능: 2026-12-20(일) 22:30까지");
+    });
+
     it("조회 시각(오늘)을 한국 시간으로 알려 준다", async () => {
       const text = await runFor([]);
-      expect(text).toContain("조회 시각: 2026-12-11 00:30 (모든 시각은 한국 시간)");
+      expect(text).toContain("조회 시각: 2026-12-11(금) 00:30 (모든 시각은 한국 시간)");
       expect(text).toContain("조회된 예약이 없습니다");
     });
 
@@ -229,8 +242,8 @@ describe("runFaqTool: get_my_reservations", () => {
         reservation({ id: "near", date: "2026-12-12", time: "18:00" }),
       ]);
       const lines = text.split("\n");
-      const first = lines.findIndex((line) => line.startsWith("2026-12-12 18:00"));
-      const second = lines.findIndex((line) => line.startsWith("2026-12-30 09:00"));
+      const first = lines.findIndex((line) => line.startsWith("2026-12-12(토) 18:00"));
+      const second = lines.findIndex((line) => line.startsWith("2026-12-30(수) 09:00"));
       expect(first).toBeGreaterThan(-1);
       expect(second).toBeGreaterThan(first);
       // 다가오는 예약 수를 전체 건수와 따로 준다. 전체(8건)만 주면 모델이 다가오는 수로 읽었다.
@@ -247,7 +260,7 @@ describe("runFaqTool: get_my_reservations", () => {
       const lines = text.split("\n");
       // 받은 순서(최근 생성순)를 그대로 지킨다.
       expect(lines.findIndex((l) => l.startsWith("2026-12-05"))).toBeLessThan(
-        lines.findIndex((l) => l.startsWith("2026-12-10 23:00")),
+        lines.findIndex((l) => l.startsWith("2026-12-10(목) 23:00")),
       );
       // 이미 시작한 예약 완료 예약은 다가오는 예약 수에도 넣지 않는다.
       expect(text).toContain("다가오는 예약(예약 완료이고 아직 시작 전): 0건");
