@@ -10,7 +10,8 @@ const SIGN_IN_ENDPOINT =
 const RESET_PASSWORD_ENDPOINT =
   "https://identitytoolkit.googleapis.com/v1/accounts:resetPassword";
 // Firebase 가 응답하지 않으면 로그인·아이디 찾기 요청이 함수 실행 한도까지 멈춘다. 이를 막는 시간 제한이다.
-// AbortSignal.timeout 은 응답 헤더와 본문 읽기를 모두 끊는다. 끊기면 reason "network" 로 돌려준다.
+// AbortSignal.timeout 은 응답 헤더와 본문 읽기를 모두 끊는다. 헤더 전에 끊기든 본문을 읽다 끊기든
+// reason "network" 로 돌려준다(재설정 코드 확인도 같다. 본문을 다 읽었는데 내용이 이상할 때만 invalid-code).
 // 5초는 잰 값이 아니라 추정이다.
 const FIREBASE_REST_TIMEOUT_MS = 5_000;
 
@@ -54,9 +55,19 @@ export async function verifyPasswordResetOobCode(
     return { ok: false, reason: "invalid-code" };
   }
 
-  const data = (await response.json().catch(() => null)) as
-    | { email?: unknown }
-    | null;
+  // 본문 읽기가 끊기면(시간 초과·연결 끊김) 장애다. 코드가 무효라는 뜻이 아니다.
+  let text: string;
+  try {
+    text = await response.text();
+  } catch {
+    return { ok: false, reason: "network" };
+  }
+  let data: { email?: unknown } | null = null;
+  try {
+    data = JSON.parse(text) as { email?: unknown } | null;
+  } catch {
+    data = null;
+  }
   if (!data || typeof data.email !== "string" || data.email.length === 0) {
     return { ok: false, reason: "invalid-code" };
   }

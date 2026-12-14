@@ -119,3 +119,63 @@ describe("Firebase 비밀번호 확인 응답 구분", () => {
     });
   });
 });
+
+describe("재설정 코드 확인 응답 구분", () => {
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_FIREBASE_API_KEY", "test-api-key");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("200 뒤 본문을 읽다 시간 제한에 끊기면 무효 코드가 아니라 network 로 끝난다", async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.error(
+          new DOMException("The operation was aborted due to timeout", "TimeoutError"),
+        );
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status: 200 })));
+
+    await expect(verifyPasswordResetOobCode("oob-code")).resolves.toEqual({
+      ok: false,
+      reason: "network",
+    });
+  });
+
+  it("본문은 읽었는데 email 이 없으면 invalid-code 로 끝난다", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ requestType: "PASSWORD_RESET" }), { status: 200 })),
+    );
+    await expect(verifyPasswordResetOobCode("oob-code")).resolves.toEqual({
+      ok: false,
+      reason: "invalid-code",
+    });
+  });
+
+  it("Firebase 가 400 으로 답하면 invalid-code 로 끝난다", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ error: { message: "INVALID_OOB_CODE" } }), { status: 400 })),
+    );
+    await expect(verifyPasswordResetOobCode("oob-code")).resolves.toEqual({
+      ok: false,
+      reason: "invalid-code",
+    });
+  });
+
+  it("본문에 email 이 있으면 그 이메일을 돌려준다", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ email: "u@example.com" }), { status: 200 })),
+    );
+    await expect(verifyPasswordResetOobCode("oob-code")).resolves.toEqual({
+      ok: true,
+      email: "u@example.com",
+    });
+  });
+});

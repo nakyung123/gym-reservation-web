@@ -23,6 +23,8 @@ export default defineConfig({
       "src/lib/server/admin-page-auth.test.ts",
       "src/lib/server/admin-auth.test.ts",
       "src/lib/server/api-error-response.test.ts",
+      "src/app/api/auth/login-id-by-email/route.test.ts",
+      "src/components/auth/auth-action-view.test.tsx",
       "src/lib/admin/admin-auth-headers.test.ts",
       "src/lib/admin/admin-gym-client.test.ts",
       "src/lib/admin/admin-overview-client.test.ts",
