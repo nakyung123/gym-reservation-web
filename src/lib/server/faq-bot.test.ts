@@ -35,7 +35,7 @@ import {
   MAX_TURNS,
   type FaqMessage,
 } from "@/lib/server/faq-bot";
-import { MAX_TOOL_CALLS, runFaqTool } from "@/lib/server/faq-tools";
+import { MAX_TOOL_CALLS, runFaqTool, UPCOMING_COUNT_LABEL } from "@/lib/server/faq-tools";
 import { buildFaqKnowledgeText } from "@/lib/server/faq-knowledge";
 
 describe("sanitizeFaqMessages", () => {
@@ -119,12 +119,14 @@ describe("buildFaqSystemPrompt", () => {
     // 한 번에 담기 어려우면 핵심만 + 자세한 화면 안내 + 이어서 묻기.
     expect(prompt).toContain("가장 중요한 내용만 먼저");
     expect(prompt).toContain("이어서 물어");
-    // 다가오는 예약이 4건 이상이면 가까운 3건 + 예약 내역 안내. 도구의 "총 N건"은 지난·취소
-    // 예약까지 센 수라 다가오는 예약 수로 말하지 않게 한다.
+    // 다가오는 예약이 4건 이상이면 가까운 3건 + 예약 내역 안내. 다가오는 예약 수는 도구가
+    // 따로 주는 값을 쓰게 한다(전체 건수에는 지난·취소 예약도 들어 있다).
     expect(prompt).toContain("4건 이상이면");
     expect(prompt).toContain("3건까지만");
     expect(prompt).toContain("마이페이지 예약 내역");
-    expect(prompt).toContain("다가오는 예약의 수로 말하지 마세요");
+    // 규칙이 가리키는 문구는 도구 출력과 같은 상수에서 온다(한쪽만 바뀌는 일 방지).
+    expect(prompt).toContain(`'${UPCOMING_COUNT_LABEL}: N건'`);
+    expect(prompt).not.toContain("총 N건");
     // 줄여 답해도 결제 정직성 문장은 남긴다.
     expect(prompt).toContain("실제 돈이 오가지 않는다는 내용은 빼지 마세요");
   });
