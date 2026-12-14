@@ -167,6 +167,14 @@ describe("FAQ 지식: 최근 기능 반영", () => {
     expect(text).toContain("'글쓰기'");
     expect(text).toContain("'문의 내역'");
   });
+
+  it("예약 취소·QR 위치를 지금 화면 이름(마이페이지 예약 내역, 실제 버튼 이름)으로 안내한다", () => {
+    const text = buildFaqKnowledgeText("none");
+    // /reservations 는 마이페이지로 넘어간다. 예전 화면 이름 "예약 조회(내 예약)" 를 쓰지 않는다.
+    expect(text).not.toContain("예약 조회(내 예약)");
+    expect(text).toContain("마이페이지 예약 내역에서 해당 예약의 '자세히 보기'");
+    expect(text).toContain("'QR 보기' 버튼");
+  });
 });
 
 describe("streamFaqAnswer", () => {
