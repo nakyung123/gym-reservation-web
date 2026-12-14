@@ -302,6 +302,18 @@ describe("카카오 호출 실패의 단계·종류", () => {
     });
   });
 
+  it("토큰 응답이 200 인데 본문을 읽다 시간 제한에 끊기면 invalid-response 가 아니라 timeout", async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.error(
+          new DOMException("The operation was aborted due to timeout", "TimeoutError"),
+        );
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status: 200 })));
+    await expect(exchangeKakaoCode("c")).rejects.toMatchObject({ step: "token", kind: "timeout" });
+  });
+
   it("환경 변수가 없으면 토큰 교환은 config", async () => {
     delete process.env.KAKAO_REST_API_KEY;
     await expect(exchangeKakaoCode("c")).rejects.toMatchObject({ step: "token", kind: "config" });

@@ -1,15 +1,16 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { AuthActionView, LOGIN_ID_LOAD_FAILED_MESSAGE } from "@/components/auth/auth-action-view";
 
 // 비밀번호 재설정 화면(mode=resetPassword)에서 아이디 조회 결과에 따라 아이디 칸이 어떻게 보이는지 본다.
 // Firebase·서버를 부르지 않는다. firebase/auth, 아이디 조회 helper, next 라우터를 대역으로 바꾼다.
 // (vitest.unit.config.ts include 대상)
-const { fetchLoginIdByResetCode, verifyPasswordResetCode } = vi.hoisted(() => ({
+const { fetchLoginIdByResetCode, verifyPasswordResetCode, confirmPasswordReset } = vi.hoisted(() => ({
   fetchLoginIdByResetCode: vi.fn(),
   verifyPasswordResetCode: vi.fn(),
+  confirmPasswordReset: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -19,7 +20,7 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("firebase/auth", () => ({
   applyActionCode: vi.fn(),
-  confirmPasswordReset: vi.fn(),
+  confirmPasswordReset,
   verifyPasswordResetCode,
 }));
 
@@ -55,6 +56,28 @@ describe("AuthActionView 비밀번호 재설정의 아이디 칸", () => {
     );
     expect(screen.queryByText(SOCIAL_ACCOUNT_TEXT)).toBeNull();
     expect(screen.getByPlaceholderText(/비밀번호 \(영문 소문자/)).toBeTruthy();
+  });
+
+  it("아이디 조회가 실패한 채 비밀번호 변경도 실패하면, 다시 보이는 폼에서도 소셜 계정이라고 보이지 않는다", async () => {
+    verifyPasswordResetCode.mockResolvedValue("u@example.com");
+    fetchLoginIdByResetCode.mockResolvedValue({ ok: false, message: "실패" });
+    confirmPasswordReset.mockRejectedValue(Object.assign(new Error("x"), { code: "auth/network-request-failed" }));
+
+    render(<AuthActionView />);
+    await screen.findByText(LOGIN_ID_LOAD_FAILED_MESSAGE);
+
+    fireEvent.change(screen.getByPlaceholderText(/비밀번호 \(영문 소문자/), {
+      target: { value: "abcd123!" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("비밀번호를 확인해 주세요."), {
+      target: { value: "abcd123!" },
+    });
+    fireEvent.submit(screen.getByPlaceholderText(/비밀번호 \(영문 소문자/).closest("form")!);
+
+    expect(await screen.findByText("비밀번호 변경에 실패했습니다. 다시 시도해 주세요.")).toBeTruthy();
+    expect(confirmPasswordReset).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(LOGIN_ID_LOAD_FAILED_MESSAGE)).toBeTruthy();
+    expect(screen.queryByText(SOCIAL_ACCOUNT_TEXT)).toBeNull();
   });
 
   it("조회에 성공했는데 아이디가 없으면 지금처럼 소셜 계정 문구를 보인다", async () => {
