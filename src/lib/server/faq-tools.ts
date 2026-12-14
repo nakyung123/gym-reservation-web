@@ -77,12 +77,21 @@ type ToolReservation = Awaited<ReturnType<typeof listUserReservations>>[number];
 const STATUS_LABELS: Record<ReservationStatus, string> = koMessages.Reservation.status;
 
 // 요일을 붙여 넘긴다. 날짜만 주면 모델이 요일을 스스로 계산하다 틀렸다(2026-12-20 일요일을 "토" 로 씀).
-// 예약 날짜 문자열("YYYY-MM-DD", 한국 날짜)에 요일을 붙인다. 형식이 다르면 그대로 둔다.
+// 예약 날짜 문자열("YYYY-MM-DD", 한국 날짜)에 요일을 붙인다.
+// 형식이 다르거나 달력에 없는 날짜(2026-02-31 등)면 그대로 둔다. Date.UTC 는 없는 날짜를 다음 달로 넘긴다.
 function withWeekday(date: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   if (!match) return date;
-  const day = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))).getUTCDay();
-  return `${date}(${KO_WEEKDAYS[day]})`;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
+    return date;
+  }
+  return `${date}(${KO_WEEKDAYS[parsed.getUTCDay()]})`;
 }
 
 // 시각을 한국 시간 "YYYY-MM-DD(요일) HH:mm" 으로 쓴다.
