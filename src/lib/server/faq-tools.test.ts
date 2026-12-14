@@ -274,13 +274,14 @@ describe("runFaqTool: get_my_reservations", () => {
 
     it("날짜·시각을 읽지 못한 예약은 요일을 붙이지 않고 다가오는 예약으로 치지 않는다", async () => {
       const text = await runFor([
-        reservation({ id: "no-day", date: "2026-02-31", time: "10:00" }),
+        // 조회 시각(2026-12-11) 뒤의 없는 날짜. 다음 달(2027-03-02)로 넘겨 읽으면 다가오는 예약으로 세어진다.
+        reservation({ id: "no-day", date: "2027-02-30", time: "10:00" }),
         reservation({ id: "bad-format", date: "2026/12/20", time: "10:00" }),
         reservation({ id: "bad-time", date: "2026-12-20", time: "aa:bb" }),
       ]);
-      // 달력에 없는 날짜에 다음 달(3월 3일)의 요일을 붙이지 않는다.
-      expect(text).toContain("2026-02-31 10:00");
-      expect(text).not.toContain("2026-02-31(");
+      // 달력에 없는 날짜에 다음 달(3월 2일)의 요일을 붙이지 않는다.
+      expect(text).toContain("2027-02-30 10:00");
+      expect(text).not.toContain("2027-02-30(");
       expect(text).toContain("2026/12/20 10:00");
       expect(text).toContain(`${UPCOMING_COUNT_LABEL}: 0건`);
     });
