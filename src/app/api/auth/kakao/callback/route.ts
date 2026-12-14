@@ -34,8 +34,8 @@ const PROVIDER_OAUTH_ERROR_MESSAGE =
 // 흐름: state 검증 → attempt 1회 소비 → 토큰/유저정보 → handoverNonce 발급
 // → ticket 생성(provider profile 저장) → handover cookie set → /auth/handover로
 // ticket만 노출하는 302 redirect.
-// Firebase user record는 만들지 않는다. 신규/기존 판정과 createUser/updateUser는
-// /finalize transaction에서 한다.
+// Firebase user record는 만들지 않는다. Firebase 사용자는 클라이언트의 signInWithCustomToken 이
+// 만든다. /finalize 는 provider 이메일이 있으면 updateUser 로 맞추고 ticket 을 finalized 로 닫는다.
 
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;

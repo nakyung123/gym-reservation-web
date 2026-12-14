@@ -30,8 +30,8 @@ const PROVIDER_OAUTH_ERROR_MESSAGE =
   "네이버 로그인 요청이 취소되었거나 실패했습니다.";
 
 // 네이버에서 돌아오는 redirect callback. 카카오 callback과 동형 구조.
-// Firebase user record는 만들지 않는다. 신규/기존 판정과 createUser/updateUser는
-// /finalize transaction에서 한다.
+// Firebase user record는 만들지 않는다. Firebase 사용자는 클라이언트의 signInWithCustomToken 이
+// 만든다. /finalize 는 provider 이메일이 있으면 updateUser 로 맞추고 ticket 을 finalized 로 닫는다.
 
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
