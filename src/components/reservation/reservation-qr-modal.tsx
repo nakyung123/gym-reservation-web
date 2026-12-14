@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { fetchCheckinCredentials } from "@/lib/checkin-client";
+import { KO_WEEKDAYS } from "@/lib/domain-constants";
 import { RESERVATION_DURATION_MS, type CheckinCredentials } from "@/lib/checkin-rules";
 import { fetchUserProfile } from "@/lib/user-profile-client";
 import type { Reservation } from "@/types/domain";
@@ -10,7 +11,6 @@ import type { Reservation } from "@/types/domain";
 // QR에는 서버가 서명한 체크인 토큰이 들어가고 30초마다 바뀐다(캡처·예약번호만으로는 체크인 불가).
 // 갱신에 실패해도 이전 토큰이 만료되기 전까지는 화면을 유지하고, 이 간격으로 다시 시도한다.
 const REFRESH_RETRY_MS = 5_000;
-const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
 function pad(value: number) {
   return String(value).padStart(2, "0");
@@ -18,7 +18,7 @@ function pad(value: number) {
 
 // "2025-03-24 (월) 17:00" 형태로 표기.
 function formatDateTime(date: Date) {
-  const weekday = WEEKDAYS[date.getDay()];
+  const weekday = KO_WEEKDAYS[date.getDay()];
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
     date.getDate(),
   )} (${weekday}) ${pad(date.getHours())}:${pad(date.getMinutes())}`;
