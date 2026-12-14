@@ -1,0 +1,31 @@
+# 의존성 업데이트 알림. 매주 월요일(한국 시간) dev 브랜치로 PR 을 연다.
+# 합치기는 사람이 한다. 이 저장소의 흐름(기능 PR → dev → main)과 같게 dev 를 대상으로 한다.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    target-branch: "dev"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Seoul"
+    open-pull-requests-limit: 3
+    # 작은 업데이트(minor·patch)는 한 PR 로 묶어 PR 수를 줄인다. major 는 따로 연다.
+    groups:
+      npm-minor-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    target-branch: "dev"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Seoul"
+    open-pull-requests-limit: 2
+    # 워크플로의 Action 은 커밋 해시로 고정했다. 새 버전이 나오면 해시와 버전 주석을 함께 바꾼 PR 이 온다.
+    groups:
+      actions:
+        patterns: ["*"]
