@@ -280,7 +280,7 @@ describe("네이버 요청 시간 제한", () => {
     expect(state.settled).toBe(false);
 
     fireTimeout();
-    await expect(tracked).rejects.toMatchObject({ name: "TimeoutError" });
+    await expect(tracked).rejects.toMatchObject({ name: "OAuthProviderError", kind: "timeout" });
   });
 
   it("사용자 정보 조회는 5초 시간 제한 신호를 fetch 에 넘기고, 시간이 넘으면 오류로 끝난다", async () => {
@@ -294,6 +294,73 @@ describe("네이버 요청 시간 제한", () => {
     expect(state.settled).toBe(false);
 
     fireTimeout();
-    await expect(tracked).rejects.toMatchObject({ name: "TimeoutError" });
+    await expect(tracked).rejects.toMatchObject({ name: "OAuthProviderError", kind: "timeout" });
+  });
+});
+
+// callback 로그가 실패 원인을 남길 수 있게, 실패마다 단계·종류·상태 코드·짧은 오류 코드를 담아 던지는지 본다.
+describe("네이버 호출 실패의 단계·종류", () => {
+  const originalEnv = { ...process.env };
+
+  beforeEach(() => {
+    process.env.NAVER_CLIENT_ID = "test-client-id";
+    process.env.NAVER_CLIENT_SECRET = "test-secret";
+    process.env.NAVER_REDIRECT_URI = "http://localhost/cb";
+  });
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+    vi.unstubAllGlobals();
+  });
+
+  it("토큰 응답의 error 값을 짧은 오류 코드로 담는다", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ error: "invalid_request", error_description: "no valid data in session" }), { status: 200 }),
+      ),
+    );
+    const error = await exchangeNaverCode("c", "s").catch((e: unknown) => e);
+    expect(error).toMatchObject({
+      name: "OAuthProviderError",
+      step: "token",
+      kind: "rejected",
+      providerCode: "invalid_request",
+    });
+    // provider 가 준 문장(error_description)은 오류 필드에 담지 않는다.
+    expect(JSON.stringify({ ...(error as object) })).not.toContain("no valid data");
+  });
+
+  it("토큰 교환이 시간 제한 밖이면 timeout", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+      }),
+    );
+    await expect(exchangeNaverCode("c", "s")).rejects.toMatchObject({ step: "token", kind: "timeout" });
+  });
+
+  it("사용자 정보 resultcode 가 00 이 아니면 rejected + resultcode", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ resultcode: "024", message: "Authentication failed" }), { status: 200 }),
+      ),
+    );
+    await expect(fetchNaverUserInfo("AT")).rejects.toMatchObject({
+      step: "userinfo",
+      kind: "rejected",
+      providerCode: "024",
+    });
+  });
+
+  it("짧은 코드 형식이 아닌 값은 오류 코드로 담지 않는다", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ error: "bad value with spaces" }), { status: 200 })),
+    );
+    const error = (await exchangeNaverCode("c", "s").catch((e: unknown) => e)) as { providerCode?: string };
+    expect(error.providerCode).toBeUndefined();
   });
 });

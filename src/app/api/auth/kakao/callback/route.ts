@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
 import { consumePendingAttempt } from "@/lib/server/oauth/attempt-store";
 import { buildExternalAuthUid } from "@/lib/server/oauth/external-auth-uid";
+import { oauthFailureLogDetail } from "@/lib/server/oauth/provider-error";
 import {
   createTicket,
   HANDOVER_TICKET_TTL_MS,
@@ -116,8 +117,9 @@ export async function GET(request: NextRequest) {
   try {
     const tokenSet = await exchangeKakaoCode(code);
     kakaoProfile = await fetchKakaoUserInfo(tokenSet.accessToken);
-  } catch {
-    console.error("[kakao callback] token/userinfo failed");
+  } catch (error) {
+    // 실패 단계·종류·상태 코드만 남긴다. 인가 코드·state·토큰·사용자 정보는 남기지 않는다.
+    console.error("[kakao callback] token/userinfo failed", oauthFailureLogDetail(error));
     return errorRedirect(
       origin,
       "kakao_api_failed",

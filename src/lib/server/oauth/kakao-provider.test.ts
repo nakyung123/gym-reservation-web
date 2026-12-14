@@ -247,7 +247,7 @@ describe("카카오 요청 시간 제한", () => {
     expect(state.settled).toBe(false);
 
     fireTimeout();
-    await expect(tracked).rejects.toMatchObject({ name: "TimeoutError" });
+    await expect(tracked).rejects.toMatchObject({ name: "OAuthProviderError", kind: "timeout" });
   });
 
   it("사용자 정보 조회는 5초 시간 제한 신호를 fetch 에 넘기고, 시간이 넘으면 오류로 끝난다", async () => {
@@ -261,6 +261,66 @@ describe("카카오 요청 시간 제한", () => {
     expect(state.settled).toBe(false);
 
     fireTimeout();
-    await expect(tracked).rejects.toMatchObject({ name: "TimeoutError" });
+    await expect(tracked).rejects.toMatchObject({ name: "OAuthProviderError", kind: "timeout" });
+  });
+});
+
+// callback 로그가 실패 원인을 남길 수 있게, 실패마다 단계·종류·상태 코드를 담아 던지는지 본다.
+describe("카카오 호출 실패의 단계·종류", () => {
+  const originalEnv = { ...process.env };
+
+  beforeEach(() => {
+    process.env.KAKAO_REST_API_KEY = "k";
+    process.env.KAKAO_REDIRECT_URI = "http://localhost/cb";
+  });
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+    vi.unstubAllGlobals();
+  });
+
+  it("토큰 교환이 HTTP 오류면 rejected + 상태 코드", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 500 })));
+    await expect(exchangeKakaoCode("c")).rejects.toMatchObject({
+      name: "OAuthProviderError",
+      step: "token",
+      kind: "rejected",
+      status: 500,
+    });
+  });
+
+  it("토큰 교환 연결이 실패하면 network", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("fetch failed"); }));
+    await expect(exchangeKakaoCode("c")).rejects.toMatchObject({ step: "token", kind: "network" });
+  });
+
+  it("토큰 응답 본문을 해석하지 못하면 invalid-response", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>", { status: 200 })));
+    await expect(exchangeKakaoCode("c")).rejects.toMatchObject({
+      step: "token",
+      kind: "invalid-response",
+    });
+  });
+
+  it("환경 변수가 없으면 토큰 교환은 config", async () => {
+    delete process.env.KAKAO_REST_API_KEY;
+    await expect(exchangeKakaoCode("c")).rejects.toMatchObject({ step: "token", kind: "config" });
+  });
+
+  it("사용자 정보가 HTTP 오류면 userinfo 단계의 rejected + 상태 코드", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 401 })));
+    await expect(fetchKakaoUserInfo("AT")).rejects.toMatchObject({
+      step: "userinfo",
+      kind: "rejected",
+      status: 401,
+    });
+  });
+
+  it("사용자 정보에 id 가 없으면 userinfo 단계의 invalid-response", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    await expect(fetchKakaoUserInfo("AT")).rejects.toMatchObject({
+      step: "userinfo",
+      kind: "invalid-response",
+    });
   });
 });
