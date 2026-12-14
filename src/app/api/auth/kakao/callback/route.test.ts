@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { NextRequest } from "next/server";
 import { GET } from "@/app/api/auth/kakao/callback/route";
 import { createAttempt } from "@/lib/server/oauth/attempt-store";
+import { OAuthProviderError } from "@/lib/server/oauth/provider-error";
 import {
   exchangeKakaoCode,
   fetchKakaoUserInfo,
@@ -231,7 +232,8 @@ describe("/api/auth/kakao/callback", () => {
   });
 
   it("카카오 요청이 시간 제한을 넘으면 다른 실패와 같이 ticket 없이 kakao_api_failed로 redirect한다", async () => {
-    // provider 함수는 fetch 의 AbortSignal.timeout 이 끊으면 TimeoutError(DOMException)를 그대로 던진다.
+    // provider 함수는 fetch 의 AbortSignal.timeout 이 끊으면 OAuthProviderError(kind "timeout")로 감싸 던진다.
+    // callback 이 다른 종류의 오류를 받아도 같은 redirect 로 가는지 보려고 감싸지 않은 TimeoutError 를 넣는다.
     const attempt = await createAttempt({ provider: "kakao" });
     const jar: CookieJar = new Map([["oauth_attempt_id", attempt.attemptId]]);
     cookiesMock.mockResolvedValue(
@@ -254,6 +256,43 @@ describe("/api/auth/kakao/callback", () => {
     expect(await prisma.authHandoverTicket.findMany()).toHaveLength(0);
     expect(jar.has("oauth_attempt_id")).toBe(false);
     expect(jar.has("oauth_handover_nonce")).toBe(false);
+  });
+
+  it("카카오 호출 실패의 단계·종류·상태 코드를 로그에 남기고, 인가 코드·state·토큰은 남기지 않는다", async () => {
+    const attempt = await createAttempt({ provider: "kakao" });
+    const jar: CookieJar = new Map([["oauth_attempt_id", attempt.attemptId]]);
+    cookiesMock.mockResolvedValue(
+      makeCookieStore(jar) as unknown as Awaited<ReturnType<typeof cookies>>,
+    );
+    exchangeMock.mockResolvedValue({
+      accessToken: "secret-access-token",
+      refreshToken: null,
+      expiresIn: 3600,
+      tokenType: "bearer",
+    });
+    fetchUserMock.mockRejectedValue(
+      new OAuthProviderError("카카오 사용자 정보 조회에 실패했습니다. status=401", {
+        step: "userinfo",
+        kind: "rejected",
+        status: 401,
+      }),
+    );
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const res = await GET(
+      buildRequest({ code: "secret-auth-code", state: attempt.state }),
+    );
+
+    expect(getRedirectParams(res).get("error")).toBe("kakao_api_failed");
+    expect(errorSpy).toHaveBeenCalledWith("[kakao callback] token/userinfo failed", {
+      step: "userinfo",
+      kind: "rejected",
+      status: 401,
+    });
+    const logged = JSON.stringify(errorSpy.mock.calls);
+    expect(logged).not.toContain("secret-auth-code");
+    expect(logged).not.toContain(attempt.state);
+    expect(logged).not.toContain("secret-access-token");
   });
 
   it("ticket 발급 DB 오류는 안전한 redirect로 처리하고 nonce cookie를 만들지 않는다", async () => {

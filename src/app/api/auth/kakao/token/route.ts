@@ -90,7 +90,7 @@ export async function POST(request: NextRequest) {
   }
 
   // pending 또는 token_issued이면 idempotent 재발급 허용. 그 외는 거부.
-  // signed_in/transferred에서는 token 재발급 대신 클라이언트가 finalize만
+  // signed_in/finalized에서는 token 재발급 대신 클라이언트가 finalize만
   // 재호출하도록 한다(retry helper 분리).
   if (ticket.status !== "pending" && ticket.status !== "token_issued") {
     return Response.json(

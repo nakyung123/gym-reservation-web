@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
 import { consumePendingAttempt } from "@/lib/server/oauth/attempt-store";
 import { buildExternalAuthUid } from "@/lib/server/oauth/external-auth-uid";
+import { oauthFailureLogDetail } from "@/lib/server/oauth/provider-error";
 import {
   createTicket,
   HANDOVER_TICKET_TTL_MS,
@@ -29,8 +30,8 @@ const PROVIDER_OAUTH_ERROR_MESSAGE =
   "네이버 로그인 요청이 취소되었거나 실패했습니다.";
 
 // 네이버에서 돌아오는 redirect callback. 카카오 callback과 동형 구조.
-// Firebase user record는 만들지 않는다. 신규/기존 판정과 createUser/updateUser는
-// /finalize transaction에서 한다.
+// Firebase user record는 만들지 않는다. Firebase 사용자는 클라이언트의 signInWithCustomToken 이
+// 만든다. /finalize 는 provider 이메일이 있으면 updateUser 로 맞추고 ticket 을 finalized 로 닫는다.
 
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
@@ -111,8 +112,9 @@ export async function GET(request: NextRequest) {
     // 네이버는 token 교환 시 state도 함께 요구한다.
     const tokenSet = await exchangeNaverCode(code, state);
     naverProfile = await fetchNaverUserInfo(tokenSet.accessToken);
-  } catch {
-    console.error("[naver callback] token/userinfo failed");
+  } catch (error) {
+    // 실패 단계·종류·상태 코드만 남긴다. 인가 코드·state·토큰·사용자 정보는 남기지 않는다.
+    console.error("[naver callback] token/userinfo failed", oauthFailureLogDetail(error));
     return errorRedirect(
       origin,
       "naver_api_failed",

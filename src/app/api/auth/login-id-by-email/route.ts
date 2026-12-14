@@ -17,6 +17,9 @@ export const dynamic = "force-dynamic";
 // 없으므로(엔드포인트 직접 호출로 우회 가능), 서버가 oobCode를 직접 재검증한다.
 // 경로명에 by-email이 남아 있는 것은 과거 호환을 위한 것이며, 실제 입력은 oobCode다.
 // 응답: { loginId: string | null }  (코드 무효/계정 없음/아이디 미설정이면 null = fail-closed)
+// 코드 확인 자체가 장애(network)나 설정 오류(config)로 실패하면 null 이 아니라 502·500 을 준다.
+// null 을 주면 화면이 "설정된 아이디가 없습니다 (소셜 로그인 계정)" 이라는 틀린 사실을 보인다.
+// 이 분기는 계정을 찾기 전(코드만 확인한 단계)이라 계정이 있는지와 상관없다.
 export async function POST(request: NextRequest) {
   // 무인증 + Admin 조회 경로라 enumeration/비용 방어용 per-IP rate limit (login-id 라우트와 동일 패턴).
   let ipLimit;
@@ -50,7 +53,21 @@ export async function POST(request: NextRequest) {
   // 서버가 oobCode를 직접 검증 → 검증된 이메일을 얻는다(클라가 보낸 이메일을 신뢰하지 않음).
   const verified = await verifyPasswordResetOobCode(oobCode);
   if (!verified.ok) {
-    // 무효/만료 코드·설정/네트워크 오류 → 아무 정보도 노출하지 않고 null (fail-closed).
+    if (verified.reason === "network") {
+      console.error("[login-id-by-email] 재설정 코드 확인 실패", { reason: verified.reason });
+      return Response.json(
+        { message: "아이디를 조회하지 못했습니다. 잠시 후 다시 시도해 주세요." },
+        { status: 502 },
+      );
+    }
+    if (verified.reason === "config") {
+      console.error("[login-id-by-email] 재설정 코드 확인 실패", { reason: verified.reason });
+      return Response.json(
+        { message: "아이디를 조회하지 못했습니다." },
+        { status: 500 },
+      );
+    }
+    // 무효/만료 코드 → 아무 정보도 노출하지 않고 null (fail-closed).
     return Response.json({ loginId: null });
   }
 

@@ -20,10 +20,15 @@ import { FindAccountHeader } from "@/components/auth/find-account-header";
 //                       링크 검증(signInWithEmailLink)은 회원가입 위저드가 수행한다.
 // oobCode가 만료/무효면 명시적 오류 화면을 보여준다(말없는 fallback 금지).
 
+// 아이디 조회가 실패했을 때 아이디 칸에 보이는 문장(2026-12-14 사용자 승인).
+export const LOGIN_ID_LOAD_FAILED_MESSAGE =
+  "아이디를 불러오지 못했습니다. 잠시 후 이 페이지를 새로 고쳐 주세요. 비밀번호는 지금 재설정할 수 있습니다.";
+
 type Phase =
   | { kind: "verifying" }
-  | { kind: "reset-form"; email: string; loginId: string | null }
-  | { kind: "reset-submitting"; email: string; loginId: string | null }
+  // loginIdFailed: 아이디 조회가 실패했다(장애). "아이디 없음(소셜 계정)" 과 구분해 보인다.
+  | { kind: "reset-form"; email: string; loginId: string | null; loginIdFailed: boolean }
+  | { kind: "reset-submitting"; email: string; loginId: string | null; loginIdFailed: boolean }
   | { kind: "done" }
   | { kind: "verify-success" }
   | { kind: "error"; message: string };
@@ -72,8 +77,13 @@ export function AuthActionView() {
           const email = await verifyPasswordResetCode(auth, oobCode);
           // 서버가 oobCode를 직접 재검증해 본인 계정의 아이디만 돌려준다(이메일 노출/타인 조회 차단).
           const result = await fetchLoginIdByResetCode(oobCode);
-          const loginId = result.ok ? result.loginId : null;
-          setPhase({ kind: "reset-form", email, loginId });
+          // 조회가 실패해도 비밀번호 재설정은 그대로 할 수 있다(confirmPasswordReset 는 따로 부른다).
+          setPhase({
+            kind: "reset-form",
+            email,
+            loginId: result.ok ? result.loginId : null,
+            loginIdFailed: !result.ok,
+          });
           return;
         }
         setPhase({ kind: "error", message: "지원하지 않는 요청입니다." });
@@ -108,8 +118,8 @@ export function AuthActionView() {
     e.preventDefault();
     if (phase.kind !== "reset-form" || !canSubmit) return;
     setSubmitError(null);
-    const { email, loginId } = phase;
-    setPhase({ kind: "reset-submitting", email, loginId });
+    const { email, loginId, loginIdFailed } = phase;
+    setPhase({ kind: "reset-submitting", email, loginId, loginIdFailed });
     try {
       const { auth } = getFirebaseClient();
       await confirmPasswordReset(auth, oobCode, password);
@@ -124,7 +134,7 @@ export function AuthActionView() {
             ? "비밀번호가 약합니다. 8자 이상이며 영문 소문자·숫자·특수문자를 포함해 주세요."
             : "비밀번호 변경에 실패했습니다. 다시 시도해 주세요.";
       setSubmitError(message);
-      setPhase({ kind: "reset-form", email, loginId });
+      setPhase({ kind: "reset-form", email, loginId, loginIdFailed });
     }
   }
 
@@ -202,9 +212,15 @@ export function AuthActionView() {
             </h1>
             <div className="mt-4 flex items-center gap-8 rounded-[6px] bg-[#f7f7f7] px-6 py-5">
               <span className="text-[15px] text-[#777]">아이디</span>
-              <span className="text-[17px] font-bold text-[#252525]">
-                {phase.loginId ?? "설정된 아이디가 없습니다 (소셜 로그인 계정)"}
-              </span>
+              {phase.loginIdFailed ? (
+                <span role="alert" className="text-[15px] text-error">
+                  {LOGIN_ID_LOAD_FAILED_MESSAGE}
+                </span>
+              ) : (
+                <span className="text-[17px] font-bold text-[#252525]">
+                  {phase.loginId ?? "설정된 아이디가 없습니다 (소셜 로그인 계정)"}
+                </span>
+              )}
             </div>
 
             <hr className="mt-7 border-t border-[#e3e3e3]" />
