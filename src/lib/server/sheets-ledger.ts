@@ -20,6 +20,10 @@ import { DEMO_RESERVATION_ID_PREFIX } from "@/lib/domain-constants";
 const SUMMARY_TAB = "정산 요약(데모)";
 const DETAIL_TAB = "예약원장(데모)";
 const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets";
+// Google 시트가 응답하지 않으면 정산 원장 cron 이 함수 실행 한도(300초)까지 멈춘다. 이를 막는 요청별 시간 제한이다.
+// 시트 API 호출(get·batchUpdate·values.clear·values.update)에 걸린다. 서비스 계정 토큰 발급 요청에도 걸리는지는 확인 안 함.
+// 10초는 잰 값이 아니라 추정이다.
+export const SHEETS_REQUEST_TIMEOUT_MS = 10_000;
 
 export const DETAIL_HEADER = [
   "예약ID",
@@ -313,7 +317,7 @@ function getSheetsClient() {
     },
     scopes: [SHEETS_SCOPE],
   });
-  const sheets = google.sheets({ version: "v4", auth });
+  const sheets = google.sheets({ version: "v4", auth, timeout: SHEETS_REQUEST_TIMEOUT_MS });
   return { sheets, spreadsheetId };
 }
 
