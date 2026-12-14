@@ -12,7 +12,12 @@ vi.mock("@/lib/gym-repository-provider", () => ({
   gymRepository: { findById },
 }));
 
-import { FAQ_TOOLS, MAX_TOOL_CALLS, runFaqTool } from "@/lib/server/faq-tools";
+import {
+  FAQ_TOOLS,
+  MAX_TOOL_CALLS,
+  runFaqTool,
+  UPCOMING_COUNT_LABEL,
+} from "@/lib/server/faq-tools";
 
 function reservation(overrides: Record<string, unknown> = {}) {
   return {
@@ -147,7 +152,7 @@ describe("runFaqTool: get_my_reservations", () => {
     );
 
     const text = String(result.content);
-    expect(text).toContain("총 12건");
+    expect(text).toContain("전체 예약 12건 중 5건");
     expect(text).toContain("생략");
     expect(text).toContain("마이페이지");
   });
@@ -177,10 +182,10 @@ describe("runFaqTool: get_my_reservations", () => {
     });
     afterEach(() => vi.useRealTimers());
 
-    async function runFor(list: unknown[]) {
+    async function runFor(list: unknown[], input: Record<string, unknown> = {}) {
       listUserReservations.mockResolvedValue(list);
       const result = await runFaqTool(
-        { id: "tu_t", name: "get_my_reservations", input: {} },
+        { id: "tu_t", name: "get_my_reservations", input },
         { userId: "owner-uid" },
       );
       return String(result.content);
@@ -228,7 +233,10 @@ describe("runFaqTool: get_my_reservations", () => {
       const second = lines.findIndex((line) => line.startsWith("2026-12-30 09:00"));
       expect(first).toBeGreaterThan(-1);
       expect(second).toBeGreaterThan(first);
-      expect(text).toContain("총 8건 중 5건");
+      // 다가오는 예약 수를 전체 건수와 따로 준다. 전체(8건)만 주면 모델이 다가오는 수로 읽었다.
+      expect(text).toContain("다가오는 예약(예약 완료이고 아직 시작 전): 2건");
+      expect(text).toContain("전체 예약 8건 중 5건");
+      expect(text).not.toContain("총 8건");
     });
 
     it("시작 시각이 지난 예약 완료 예약은 다가오는 예약으로 치지 않는다", async () => {
@@ -241,6 +249,43 @@ describe("runFaqTool: get_my_reservations", () => {
       expect(lines.findIndex((l) => l.startsWith("2026-12-05"))).toBeLessThan(
         lines.findIndex((l) => l.startsWith("2026-12-10 23:00")),
       );
+      // 이미 시작한 예약 완료 예약은 다가오는 예약 수에도 넣지 않는다.
+      expect(text).toContain("다가오는 예약(예약 완료이고 아직 시작 전): 0건");
+    });
+
+    it("다가오는 예약이 표시 상한(5건)보다 많아도 다가오는 수는 전부 센다", async () => {
+      const upcoming = Array.from({ length: 8 }, (_, i) =>
+        reservation({ id: `up-${i}`, date: `2026-12-${String(20 + i)}` }),
+      );
+      const text = await runFor(upcoming);
+      expect(text).toContain(`${UPCOMING_COUNT_LABEL}: 8건`);
+      expect(text).toContain("전체 예약 8건 중 5건");
+      expect(text).toContain("나머지 3건은 생략됨");
+    });
+
+    it("상태 조건(취소 등)으로 조회하면 다가오는 예약 수를 0건이라고 하지 않는다", async () => {
+      // 모델이 status: cancelled 로 조회하면 다가오는 예약은 결과에 들어오지 않는다.
+      // 그때 "다가오는 예약 0건" 을 주면 실제로 있는 다가오는 예약을 없다고 답한다.
+      const text = await runFor(
+        [reservation({ id: "c1", status: "cancelled", date: "2026-12-01" })],
+        { status: "cancelled" },
+      );
+      expect(text).not.toContain(`${UPCOMING_COUNT_LABEL}: 0건`);
+      expect(text).toContain("다가오는 예약 수는 이 조회로 알 수 없습니다");
+      expect(text).toContain("상태가 '예약 취소'인 예약 1건 중 1건");
+      expect(text).not.toContain("전체 예약");
+    });
+
+    it("예약 완료 상태로 조회하면 다가오는 예약 수를 그대로 준다", async () => {
+      const text = await runFor(
+        [
+          reservation({ id: "u1", date: "2026-12-20" }),
+          reservation({ id: "p1", date: "2026-12-01" }),
+        ],
+        { status: "reserved" },
+      );
+      expect(text).toContain(`${UPCOMING_COUNT_LABEL}: 1건`);
+      expect(text).toContain("상태가 '예약 완료'인 예약 2건 중 2건");
     });
   });
 
