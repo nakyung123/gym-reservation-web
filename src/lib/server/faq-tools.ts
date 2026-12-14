@@ -29,6 +29,12 @@ import koMessages from "../../../messages/ko.json";
  */
 export const MAX_TOOL_CALLS = 2;
 
+/**
+ * 도구 결과에서 다가오는 예약 수를 알리는 줄의 앞부분. faq-bot.ts 의 system "답 길이" 규칙이
+ * 이 문구를 그대로 가리키므로 두 곳이 같은 상수를 쓴다.
+ */
+export const UPCOMING_COUNT_LABEL = "다가오는 예약(예약 완료이고 아직 시작 전)";
+
 /** 봇이 한 번에 안내할 예약 수 상한. 응답이 길어져 비용·환각이 늘어나는 것을 막는다. */
 const MAX_RESERVATIONS_IN_RESULT = 5;
 
@@ -145,8 +151,9 @@ async function runGetMyReservations(
       ? (input as { status?: unknown }).status
       : undefined;
 
+  const statusFilter = isReservationStatusInput(status) ? status : undefined;
   const reservations = await listUserReservations(context.userId, {
-    status: isReservationStatusInput(status) ? status : undefined,
+    status: statusFilter,
   });
 
   // 모델은 오늘 날짜를 모른다. system 프롬프트에 넣으면 요청마다 달라져 캐시가 깨지므로 도구 결과에 넣는다.
@@ -179,13 +186,20 @@ async function runGetMyReservations(
   );
   const omitted = reservations.length - recent.length;
 
+  // 상태 조건이 예약 완료가 아니면(취소·이용 완료·미이용) 다가오는 예약은 결과에 들어오지 않는다.
+  // 그때 "0건" 이라고 주면 실제로 있는 다가오는 예약을 없다고 답하게 되므로 알 수 없다고 쓴다.
+  const countLine =
+    statusFilter === undefined || statusFilter === "reserved"
+      ? `${UPCOMING_COUNT_LABEL}: ${upcomingCount}건`
+      : `다가오는 예약 수는 이 조회로 알 수 없습니다(상태 조건 '${STATUS_LABELS[statusFilter]}'로 조회함).`;
+  const scope = statusFilter ? `상태가 '${STATUS_LABELS[statusFilter]}'인 예약` : "전체 예약";
+
   return {
     ok: true,
     text: [
       header,
-      // faq-bot.ts 의 system "답 길이" 규칙이 아래 "다가오는 예약 N건" 표현을 가리킨다. 바꾸면 같이 고친다.
-      `다가오는 예약(예약 완료이고 아직 시작 전): ${upcomingCount}건`,
-      `전체 예약 ${reservations.length}건 중 ${recent.length}건을 보여 줍니다(다가오는 예약을 시작이 가까운 순으로 먼저, 그다음 나머지 예약을 최근에 만든 순으로):`,
+      countLine,
+      `${scope} ${reservations.length}건 중 ${recent.length}건을 보여 줍니다(다가오는 예약을 시작이 가까운 순으로 먼저, 그다음 나머지 예약을 최근에 만든 순으로):`,
       ...lines,
       omitted > 0
         ? `(나머지 ${omitted}건은 생략됨. 전체는 마이페이지에서 확인하도록 안내하세요.)`

@@ -35,7 +35,7 @@ import {
   MAX_TURNS,
   type FaqMessage,
 } from "@/lib/server/faq-bot";
-import { MAX_TOOL_CALLS, runFaqTool } from "@/lib/server/faq-tools";
+import { MAX_TOOL_CALLS, runFaqTool, UPCOMING_COUNT_LABEL } from "@/lib/server/faq-tools";
 import { buildFaqKnowledgeText } from "@/lib/server/faq-knowledge";
 
 describe("sanitizeFaqMessages", () => {
@@ -124,7 +124,8 @@ describe("buildFaqSystemPrompt", () => {
     expect(prompt).toContain("4건 이상이면");
     expect(prompt).toContain("3건까지만");
     expect(prompt).toContain("마이페이지 예약 내역");
-    expect(prompt).toContain("'다가오는 예약 N건'");
+    // 규칙이 가리키는 문구는 도구 출력과 같은 상수에서 온다(한쪽만 바뀌는 일 방지).
+    expect(prompt).toContain(`'${UPCOMING_COUNT_LABEL}: N건'`);
     expect(prompt).not.toContain("총 N건");
     // 줄여 답해도 결제 정직성 문장은 남긴다.
     expect(prompt).toContain("실제 돈이 오가지 않는다는 내용은 빼지 마세요");
