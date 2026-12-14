@@ -105,7 +105,11 @@ function describeReservation(reservation: ToolReservation, gymName: string): str
 
 // 다가오는 예약(예약 완료 + 시작 전)을 시작이 가까운 순으로 먼저 두고, 나머지는 받은 순서(최근 생성순)를 지킨다.
 // 받은 순서대로 앞의 몇 건만 자르면, 일찍 만들어 둔 다가오는 예약이 빠질 수 있었다.
-function upcomingFirst(reservations: ToolReservation[], now: Date): ToolReservation[] {
+// 다가오는 예약 수도 같이 돌려준다. 전체 건수만 주면 모델이 그것을 다가오는 예약 수로 읽었다.
+function upcomingFirst(
+  reservations: ToolReservation[],
+  now: Date,
+): { ordered: ToolReservation[]; upcomingCount: number } {
   const upcoming: { reservation: ToolReservation; start: number }[] = [];
   const rest: ToolReservation[] = [];
   for (const reservation of reservations) {
@@ -117,7 +121,10 @@ function upcomingFirst(reservations: ToolReservation[], now: Date): ToolReservat
     }
   }
   upcoming.sort((a, b) => a.start - b.start);
-  return [...upcoming.map((item) => item.reservation), ...rest];
+  return {
+    ordered: [...upcoming.map((item) => item.reservation), ...rest],
+    upcomingCount: upcoming.length,
+  };
 }
 
 async function runGetMyReservations(
@@ -151,7 +158,8 @@ async function runGetMyReservations(
   }
 
   // 다가오는 예약 먼저, 상한만큼만. 시설명은 표시용이라 실패해도 id로 대체한다.
-  const recent = upcomingFirst(reservations, now).slice(0, MAX_RESERVATIONS_IN_RESULT);
+  const { ordered, upcomingCount } = upcomingFirst(reservations, now);
+  const recent = ordered.slice(0, MAX_RESERVATIONS_IN_RESULT);
   const gymNames = new Map<string, string>();
   for (const reservation of recent) {
     if (gymNames.has(reservation.gymId)) continue;
@@ -175,7 +183,9 @@ async function runGetMyReservations(
     ok: true,
     text: [
       header,
-      `총 ${reservations.length}건 중 ${recent.length}건(다가오는 예약을 시작이 가까운 순으로 먼저):`,
+      // faq-bot.ts 의 system "답 길이" 규칙이 아래 "다가오는 예약 N건" 표현을 가리킨다. 바꾸면 같이 고친다.
+      `다가오는 예약(예약 완료이고 아직 시작 전): ${upcomingCount}건`,
+      `전체 예약 ${reservations.length}건 중 ${recent.length}건을 보여 줍니다(다가오는 예약을 시작이 가까운 순으로 먼저, 그다음 나머지 예약을 최근에 만든 순으로):`,
       ...lines,
       omitted > 0
         ? `(나머지 ${omitted}건은 생략됨. 전체는 마이페이지에서 확인하도록 안내하세요.)`

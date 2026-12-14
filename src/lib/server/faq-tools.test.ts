@@ -147,7 +147,7 @@ describe("runFaqTool: get_my_reservations", () => {
     );
 
     const text = String(result.content);
-    expect(text).toContain("총 12건");
+    expect(text).toContain("전체 예약 12건 중 5건");
     expect(text).toContain("생략");
     expect(text).toContain("마이페이지");
   });
@@ -228,7 +228,10 @@ describe("runFaqTool: get_my_reservations", () => {
       const second = lines.findIndex((line) => line.startsWith("2026-12-30 09:00"));
       expect(first).toBeGreaterThan(-1);
       expect(second).toBeGreaterThan(first);
-      expect(text).toContain("총 8건 중 5건");
+      // 다가오는 예약 수를 전체 건수와 따로 준다. 전체(8건)만 주면 모델이 다가오는 수로 읽었다.
+      expect(text).toContain("다가오는 예약(예약 완료이고 아직 시작 전): 2건");
+      expect(text).toContain("전체 예약 8건 중 5건");
+      expect(text).not.toContain("총 8건");
     });
 
     it("시작 시각이 지난 예약 완료 예약은 다가오는 예약으로 치지 않는다", async () => {
@@ -241,6 +244,8 @@ describe("runFaqTool: get_my_reservations", () => {
       expect(lines.findIndex((l) => l.startsWith("2026-12-05"))).toBeLessThan(
         lines.findIndex((l) => l.startsWith("2026-12-10 23:00")),
       );
+      // 이미 시작한 예약 완료 예약은 다가오는 예약 수에도 넣지 않는다.
+      expect(text).toContain("다가오는 예약(예약 완료이고 아직 시작 전): 0건");
     });
   });
 
